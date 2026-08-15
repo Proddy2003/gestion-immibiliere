@@ -1,0 +1,2841 @@
+﻿
+===== Bien.php =====
+
+<?php
+
+namespace App\Models;
+
+use Illuminate\Database\Eloquent\Factories\HasFactory;
+use Illuminate\Database\Eloquent\Model;
+use Illuminate\Database\Eloquent\SoftDeletes;
+
+class Bien extends Model
+{
+    use HasFactory, SoftDeletes;
+
+    protected $fillable = [
+        'user_id', 'reference', 'nom', 'type', 'operation',
+        'prix', 'description', 'ville', 'quartier', 'adresse',
+        'surface', 'chambres', 'salles_bain', 'etage',
+        'parking', 'climatisation', 'meuble',
+        'statut', 'valide', 'actif', 'nb_vues',
+    ];
+
+    protected $casts = [
+        'parking'       => 'boolean',
+        'climatisation' => 'boolean',
+        'meuble'        => 'boolean',
+        'valide'        => 'boolean',
+        'actif'         => 'boolean',
+        'prix'          => 'decimal:2',
+        'surface'       => 'decimal:2',
+    ];
+
+    // â”€â”€ Boot : gÃ©nÃ©ration rÃ©fÃ©rence automatique â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€
+    protected static function boot()
+    {
+        parent::boot();
+        static::creating(function ($bien) {
+            $last = static::withTrashed()->latest('id')->first();
+            $num  = $last ? $last->id + 1 : 1;
+            $bien->reference = 'ISI-' . str_pad($num, 4, '0', STR_PAD_LEFT);
+        });
+    }
+
+    // â”€â”€ Accesseurs â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€
+    public function getPrixFormatteAttribute(): string
+    {
+        return number_format($this->prix, 0, ',', ' ') . ' FCFA';
+    }
+
+    public function getPrixLabelAttribute(): string
+    {
+        return number_format($this->prix, 0, ',', ' ')
+            . ' FCFA'
+            . ($this->operation === 'location' ? ' / mois' : '');
+    }
+
+    public function getImagePrincipaleAttribute(): ?string
+    {
+        $img = $this->images()->where('principale', true)->first()
+            ?? $this->images()->first();
+        return $img ? asset('storage/' . $img->chemin) : asset('images/no-image.png');
+    }
+
+    public function getStatutLabelAttribute(): string
+    {
+        return match ($this->statut) {
+            'libre'          => 'Libre',
+            'occupe'         => 'OccupÃ©',
+            'sous_compromis' => 'Sous compromis',
+            'vendu_loue'     => 'Vendu / LouÃ©',
+            default          => $this->statut,
+        };
+    }
+
+    public function getTypeLabelAttribute(): string
+    {
+        return ucfirst($this->type);
+    }
+
+    // â”€â”€ Scopes â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€
+    public function scopeDisponible($query)
+    {
+        return $query->where('statut', 'libre')
+            ->whereRaw('"valide" = true')
+            ->whereRaw('"actif" = true');
+    }
+
+    public function scopeLocation($query)
+    {
+        return $query->where('operation', 'location');
+    }
+
+    public function scopeVente($query)
+    {
+        return $query->where('operation', 'vente');
+    }
+
+    public function scopeRecherche($query, $terme)
+    {
+        return $query->where(function ($q) use ($terme) {
+            $q->where('nom', 'ilike', "%{$terme}%")
+                ->orWhere('ville', 'ilike', "%{$terme}%")
+                ->orWhere('quartier', 'ilike', "%{$terme}%")
+                ->orWhere('description', 'ilike', "%{$terme}%");
+        });
+    }
+
+    // â”€â”€ Relations â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€
+    public function proprietaire()
+    {
+        return $this->belongsTo(User::class, 'user_id');
+    }
+
+    public function images()
+    {
+        return $this->hasMany(ImageBien::class)->orderBy('ordre');
+    }
+
+    public function visites()
+    {
+        return $this->hasMany(Visite::class);
+    }
+
+    public function transactions()
+    {
+        return $this->hasMany(Transaction::class);
+    }
+
+    public function paiements()
+    {
+        return $this->hasMany(Paiement::class);
+    }
+
+    public function favorisUsers()
+    {
+        return $this->belongsToMany(User::class, 'favoris');
+    }
+
+    public function isFavoriDe(int $userId): bool
+    {
+        return $this->favorisUsers()->where('user_id', $userId)->exists();
+    }
+}
+
+===== Favori.php =====
+
+<?php
+
+namespace App\Models;
+
+use Illuminate\Database\Eloquent\Model;
+
+class Favori extends Model
+{
+    protected $fillable = ['user_id', 'bien_id'];
+
+    public function user() { return $this->belongsTo(User::class); }
+    public function bien() { return $this->belongsTo(Bien::class); }
+}
+
+===== ImageBien.php =====
+
+<?php
+// â•”â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•—
+// â•‘  app/Models/ImageBien.php        â•‘
+// â•šâ•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•
+namespace App\Models;
+
+use Illuminate\Database\Eloquent\Model;
+use Illuminate\Database\Eloquent\Factories\HasFactory;
+
+class ImageBien extends Model
+{
+    use HasFactory;
+    protected $table    = 'images_biens';
+    protected $fillable = ['bien_id', 'chemin', 'principale', 'ordre'];
+    protected $casts    = ['principale' => 'boolean'];
+
+    public function getUrlAttribute(): string
+    {
+        return asset('storage/' . $this->chemin);
+    }
+
+    public function bien() { return $this->belongsTo(Bien::class); }
+}
+
+===== Paiement.php =====
+
+<?php
+
+namespace App\Models;
+
+use Illuminate\Database\Eloquent\Factories\HasFactory;
+use Illuminate\Database\Eloquent\Model;
+
+class Paiement extends Model
+{
+    use HasFactory;
+
+    protected $fillable = [
+        'client_id', 'bien_id', 'visite_id', 'transaction_id', 'agent_id',
+        'reference', 'type_frais', 'montant', 'mode_paiement',
+        'statut', 'date_paiement', 'quittance_pdf', 'notes',
+    ];
+
+    protected $casts = [
+        'date_paiement' => 'date',
+        'montant'       => 'decimal:2',
+    ];
+
+    // Boot: gÃ©nÃ©rer la rÃ©fÃ©rence automatiquement
+    protected static function boot()
+    {
+        parent::boot();
+        static::creating(function ($p) {
+            $last = static::latest('id')->first();
+            $num  = $last ? $last->id + 1 : 1;
+            $p->reference = 'PAY-' . date('Y') . '-' . str_pad($num, 5, '0', STR_PAD_LEFT);
+        });
+    }
+
+    public function getMontantFormatteAttribute(): string
+    {
+        return number_format($this->montant, 0, ',', ' ') . ' FCFA';
+    }
+
+    public function getTypeFraisLabelAttribute(): string
+    {
+        return match($this->type_frais) {
+            'frais_visite'  => 'Frais de visite',
+            'frais_dossier' => 'Frais de dossier',
+            'commission'    => 'Commission agent',
+            'loyer'         => 'Loyer',
+            'acompte'       => 'Acompte',
+            default         => $this->type_frais,
+        };
+    }
+
+    // Relations
+    public function client()      { return $this->belongsTo(User::class, 'client_id'); }
+    public function bien()        { return $this->belongsTo(Bien::class); }
+    public function visite()      { return $this->belongsTo(Visite::class); }
+    public function transaction() { return $this->belongsTo(Transaction::class); }
+    public function agent()       { return $this->belongsTo(User::class, 'agent_id'); }
+}
+
+===== Transaction.php =====
+
+<?php
+
+namespace App\Models;
+
+use Illuminate\Database\Eloquent\Factories\HasFactory;
+use Illuminate\Database\Eloquent\Model;
+
+class Transaction extends Model
+{
+    use HasFactory;
+
+    protected $fillable = [
+        'visite_id', 'bien_id', 'client_id', 'agent_id',
+        'type', 'montant', 'commission',
+        'date_transaction', 'statut',
+        'contrat_pdf', 'attestation_pdf', 'notes',
+    ];
+
+    protected $casts = [
+        'date_transaction' => 'date',
+        'montant'          => 'decimal:2',
+        'commission'       => 'decimal:2',
+    ];
+
+    public function getMontantFormatteAttribute(): string
+    {
+        return number_format($this->montant, 0, ',', ' ') . ' FCFA';
+    }
+
+    public function getCommissionFormatteAttribute(): string
+    {
+        return number_format($this->commission, 0, ',', ' ') . ' FCFA';
+    }
+
+    // Relations
+    public function visite()  { return $this->belongsTo(Visite::class); }
+    public function bien()    { return $this->belongsTo(Bien::class); }
+    public function client()  { return $this->belongsTo(User::class, 'client_id'); }
+    public function agent()   { return $this->belongsTo(User::class, 'agent_id'); }
+    public function paiements(){ return $this->hasMany(Paiement::class); }
+}
+
+===== User.php =====
+
+<?php
+
+namespace App\Models;
+
+use Illuminate\Database\Eloquent\Factories\HasFactory;
+use Illuminate\Database\Eloquent\SoftDeletes;
+use Illuminate\Foundation\Auth\User as Authenticatable;
+use Illuminate\Notifications\Notifiable;
+use Laravel\Sanctum\HasApiTokens;
+
+class User extends Authenticatable
+{
+    use HasApiTokens, HasFactory, Notifiable, SoftDeletes;
+
+    protected $fillable = [
+        'nom', 'prenom', 'email', 'telephone',
+        'role', 'avatar', 'password',
+    ];
+
+    protected $hidden = ['password', 'remember_token'];
+
+    protected $casts = [
+        'email_verified_at' => 'datetime',
+        'password'          => 'hashed',
+    ];
+
+    // â”€â”€ Accesseurs â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€
+    public function getNomCompletAttribute(): string
+    {
+        return "{$this->prenom} {$this->nom}";
+    }
+
+    public function getAvatarUrlAttribute(): string
+    {
+        return $this->avatar
+            ? asset('storage/' . $this->avatar)
+            : 'https://ui-avatars.com/api/?name=' . urlencode($this->nom_complet) . '&background=185FA5&color=fff';
+    }
+
+    // â”€â”€ VÃ©rificateurs de rÃ´le â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€
+    public function isAgent(): bool       { return $this->role === 'agent'; }
+    public function isProprietaire(): bool{ return $this->role === 'proprietaire'; }
+    public function isClient(): bool      { return $this->role === 'client'; }
+
+    // â”€â”€ Relations â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€
+    /** Biens publiÃ©s par ce propriÃ©taire */
+    public function biens()
+    {
+        return $this->hasMany(Bien::class);
+    }
+
+    /** Visites demandÃ©es par ce client */
+    public function visites()
+    {
+        return $this->hasMany(Visite::class, 'client_id');
+    }
+
+    /** Visites gÃ©rÃ©es par cet agent */
+    public function visitesAgent()
+    {
+        return $this->hasMany(Visite::class, 'agent_id');
+    }
+
+    /** Transactions de ce client */
+    public function transactions()
+    {
+        return $this->hasMany(Transaction::class, 'client_id');
+    }
+
+    /** Paiements effectuÃ©s */
+    public function paiements()
+    {
+        return $this->hasMany(Paiement::class, 'client_id');
+    }
+
+    /** Favoris */
+    public function favoris()
+    {
+        return $this->hasMany(Favori::class);
+    }
+
+    public function biensFavoris()
+    {
+        return $this->belongsToMany(Bien::class, 'favoris');
+    }
+}
+
+===== Visite.php =====
+
+<?php
+
+namespace App\Models;
+
+use Illuminate\Database\Eloquent\Factories\HasFactory;
+use Illuminate\Database\Eloquent\Model;
+use Illuminate\Database\Eloquent\SoftDeletes;
+
+class Visite extends Model
+{
+    use HasFactory, SoftDeletes;
+
+    protected $fillable = [
+        'bien_id', 'client_id', 'agent_id',
+        'date_souhaitee', 'date_confirmee',
+        'statut', 'message', 'notes_agent', 'bon_visite_pdf',
+    ];
+
+    protected $casts = [
+        'date_souhaitee' => 'datetime',
+        'date_confirmee' => 'datetime',
+    ];
+
+    // LibellÃ©s statuts
+    public function getStatutLabelAttribute(): string
+    {
+        return match($this->statut) {
+            'en_attente'      => 'En attente',
+            'confirmee'       => 'ConfirmÃ©e',
+            'dossier_en_cours'=> 'Dossier en cours',
+            'finalisee'       => 'FinalisÃ©e',
+            'annulee'         => 'AnnulÃ©e',
+            default           => $this->statut,
+        };
+    }
+
+    public function getStatutBadgeAttribute(): string
+    {
+        return match($this->statut) {
+            'en_attente'       => 'badge-warning',
+            'confirmee'        => 'badge-info',
+            'dossier_en_cours' => 'badge-primary',
+            'finalisee'        => 'badge-success',
+            'annulee'          => 'badge-danger',
+            default            => 'badge-secondary',
+        };
+    }
+
+    // Relations
+    public function bien()   { return $this->belongsTo(Bien::class); }
+    public function client() { return $this->belongsTo(User::class, 'client_id'); }
+    public function agent()  { return $this->belongsTo(User::class, 'agent_id'); }
+    public function transaction() { return $this->hasOne(Transaction::class); }
+    public function paiements()   { return $this->hasMany(Paiement::class); }
+}
+
+===== BienController.php =====
+
+<?php
+
+namespace App\Http\Controllers\Agent;
+
+use App\Http\Controllers\Controller;
+use App\Models\Bien;
+use App\Models\ImageBien;
+use App\Models\User;
+use Illuminate\Http\Request;
+use Illuminate\Support\Facades\Storage;
+
+class BienController extends Controller
+{
+    public function index(Request $request)
+    {
+        $query = Bien::with('images')->latest();
+
+        if ($request->filled('q')) {
+            $q = $request->q;
+            $query->where(function ($sub) use ($q) {
+                $sub->where('nom', 'ilike', "%{$q}%")
+                    ->orWhere('ville', 'ilike', "%{$q}%")
+                    ->orWhere('reference', 'ilike', "%{$q}%");
+            });
+        }
+        if ($request->filled('type'))      $query->where('type', $request->type);
+        if ($request->filled('operation')) $query->where('operation', $request->operation);
+        if ($request->filled('statut'))    $query->where('statut', $request->statut);
+
+        $biens = $query->paginate(15);
+        return view('agent.biens.index', compact('biens'));
+    }
+
+    public function create()
+    {
+        $proprietaires = User::where('role', 'proprietaire')->get();
+        // âœ… Pointe vers create.blade.php qui Ã©tend layouts.dashboard
+        return view('agent.biens.create', compact('proprietaires'));
+    }
+
+    public function store(Request $request)
+    {
+        $data = $request->validate([
+            'nom'         => 'required|string|max:255',
+            'type'        => 'required|in:appartement,villa,terrain,commerce,bureau',
+            'operation'   => 'required|in:location,vente',
+            'prix'        => 'required|numeric|min:0',
+            'ville'       => 'required|string|max:100',
+            'quartier'    => 'nullable|string|max:100',
+            'adresse'     => 'nullable|string|max:255',
+            'description' => 'nullable|string',
+            'surface'     => 'nullable|numeric|min:0',
+            'chambres'    => 'nullable|integer|min:0',
+            'salles_bain' => 'nullable|integer|min:0',
+            'etage'       => 'nullable|integer|min:0',
+            'user_id'     => 'nullable|exists:users,id',
+            'images.*'    => 'nullable|image|max:5120',
+        ]);
+
+        $data['parking']       = $request->boolean('parking');
+        $data['climatisation'] = $request->boolean('climatisation');
+        $data['meuble']        = $request->boolean('meuble');
+        $data['valide']        = $request->boolean('valide');
+        $data['actif']         = $request->boolean('actif', true);
+        $data['statut']        = $request->statut ?? 'libre';
+
+        $bien = Bien::create($data);
+        $this->handleImages($request, $bien);
+
+        return redirect()->route('agent.biens.index')
+            ->with('success', 'Bien crÃ©Ã© avec succÃ¨s.');
+    }
+
+    public function edit(Bien $bien)
+    {
+        $bien->load('images');
+        $proprietaires = User::where('role', 'proprietaire')->get();
+        // âœ… Pointe vers edit.blade.php qui Ã©tend layouts.dashboard
+        return view('agent.biens.edit', compact('bien', 'proprietaires'));
+    }
+
+    public function update(Request $request, Bien $bien)
+    {
+        $data = $request->validate([
+            'nom'         => 'required|string|max:255',
+            'type'        => 'required|in:appartement,villa,terrain,commerce,bureau',
+            'operation'   => 'required|in:location,vente',
+            'prix'        => 'required|numeric|min:0',
+            'ville'       => 'required|string|max:100',
+            'quartier'    => 'nullable|string|max:100',
+            'adresse'     => 'nullable|string|max:255',
+            'description' => 'nullable|string',
+            'surface'     => 'nullable|numeric|min:0',
+            'chambres'    => 'nullable|integer|min:0',
+            'salles_bain' => 'nullable|integer|min:0',
+            'etage'       => 'nullable|integer|min:0',
+            'user_id'     => 'nullable|exists:users,id',
+            'images.*'    => 'nullable|image|max:5120',
+        ]);
+
+        $data['parking']       = $request->boolean('parking');
+        $data['climatisation'] = $request->boolean('climatisation');
+        $data['meuble']        = $request->boolean('meuble');
+        $data['valide']        = $request->boolean('valide');
+        $data['actif']         = $request->boolean('actif', true);
+        $data['statut']        = $request->statut ?? $bien->statut;
+
+        $bien->update($data);
+        $this->handleImages($request, $bien);
+
+        return redirect()->route('agent.biens.index')
+            ->with('success', 'Bien modifiÃ© avec succÃ¨s.');
+    }
+
+    public function destroy(Bien $bien)
+    {
+        $bien->delete();
+        return redirect()->route('agent.biens.index')
+            ->with('success', 'Bien supprimÃ©.');
+    }
+
+    public function valider(Bien $bien)
+    {
+        $bien->update(['valide' => true, 'actif' => true]);
+        return back()->with('success', 'Bien validÃ© et publiÃ©.');
+    }
+
+    public function imageDestroy(ImageBien $image)
+    {
+        Storage::disk('public')->delete($image->chemin);
+        $image->delete();
+        return back()->with('success', 'Image supprimÃ©e.');
+    }
+
+    private function handleImages(Request $request, Bien $bien): void
+    {
+        if ($request->hasFile('images')) {
+            $ordre = $bien->images()->max('ordre') ?? 0;
+            foreach ($request->file('images') as $file) {
+                $chemin = $file->store('biens', 'public');
+                $isPrincipale = $bien->images()->count() === 0;
+                $bien->images()->create([
+                    'chemin'     => $chemin,
+                    'ordre'      => ++$ordre,
+                    'principale' => $isPrincipale,
+                ]);
+            }
+        }
+    }
+}
+
+===== DashboardController.php =====
+
+<?php
+
+namespace App\Http\Controllers\Agent;
+
+use App\Http\Controllers\Controller;
+use App\Models\Bien;
+use App\Models\Paiement;
+use App\Models\Visite;
+
+class DashboardController extends Controller
+{
+    public function index()
+    {
+        $stats = [
+            'biens_actifs'        => Bien::whereRaw('"actif" = true')->count(),
+            'visites_aujourd_hui' => Visite::whereRaw('"date_souhaitee"::date = ?', [today()->toDateString()])->count(),
+            'paiements_attente'   => Paiement::where('statut', 'en_attente')->count(),
+            'transactions_total'  => Visite::where('statut', 'finalisee')->count(),
+        ];
+
+        $visitesRecentes = Visite::with(['client', 'bien'])
+            ->latest()
+            ->take(5)
+            ->get();
+
+        $biensRecents = Bien::with('images')
+            ->latest()
+            ->take(5)
+            ->get();
+
+        $paiementsAttente = Paiement::with(['bien', 'client'])
+            ->where('statut', 'en_attente')
+            ->latest()
+            ->take(4)
+            ->get();
+
+        $biensParType = Bien::selectRaw('type, count(*) as total')
+            ->whereRaw('"actif" = true')
+            ->groupBy('type')
+            ->get();
+
+        return view('agent.dashboard', compact(
+            'stats', 'visitesRecentes', 'biensRecents',
+            'paiementsAttente', 'biensParType'
+        ));
+    }
+}
+
+===== PaiementController.php =====
+
+<?php
+
+namespace App\Http\Controllers\Agent;
+
+use App\Http\Controllers\Controller;
+use App\Models\Bien;
+use App\Models\Paiement;
+use App\Models\User;
+use Illuminate\Http\Request;
+
+class PaiementController extends Controller
+{
+    public function index(Request $request)
+    {
+        $query = Paiement::with(['client', 'bien'])->latest();
+
+        if ($request->filled('statut'))    $query->where('statut',     $request->statut);
+        if ($request->filled('type'))      $query->where('type_frais', $request->type);
+
+        $paiements = $query->paginate(15);
+
+        $stats = [
+            'total_valide' => Paiement::where('statut', 'valide')->sum('montant'),
+            'en_attente'   => Paiement::where('statut', 'en_attente')->count(),
+            'valide'       => Paiement::where('statut', 'valide')->count(),
+            'ce_mois'      => Paiement::whereRaw("EXTRACT(MONTH FROM created_at) = EXTRACT(MONTH FROM NOW())")
+                ->whereRaw("EXTRACT(YEAR FROM created_at) = EXTRACT(YEAR FROM NOW())")
+                ->count(),
+        ];
+
+        $clients = User::where('role', 'client')->get();
+        $biens   = Bien::whereRaw('"actif" = true')->get();
+
+        return view('agent.paiements.index', compact('paiements', 'stats', 'clients', 'biens'));
+    }
+
+    public function store(Request $request)
+    {
+        $data = $request->validate([
+            'client_id' => 'required|exists:users,id',
+            'bien_id'   => 'required|exists:biens,id',
+            'type'      => 'required|in:loyer,caution,commission,achat',
+            'montant'   => 'required|numeric|min:0',
+            'notes'     => 'nullable|string',
+        ]);
+
+        Paiement::create([
+            'client_id'     => $data['client_id'],
+            'bien_id'       => $data['bien_id'],
+            'type_frais'    => $data['type'],
+            'montant'       => $data['montant'],
+            'notes'         => $data['notes'] ?? null,
+            'statut'        => 'en_attente',
+            'date_paiement' => now(),   // âœ… date par dÃ©faut
+        ]);
+
+        return redirect()->route('agent.paiements.index')
+            ->with('success', 'Paiement enregistrÃ© avec succÃ¨s.');
+    }
+
+    public function valider(Paiement $paiement)
+    {
+        $paiement->update([
+            'statut'        => 'valide',
+            'date_paiement' => now(),
+        ]);
+        return back()->with('success', 'Paiement validÃ© avec succÃ¨s.');
+    }
+
+    public function quittance(Paiement $paiement)
+    {
+        $paiement->load(['client', 'bien']);
+
+        $html = '<!DOCTYPE html><html><head><meta charset="UTF-8">
+        <title>Quittance #'.$paiement->id.'</title>
+        <style>
+            body{font-family:Arial,sans-serif;max-width:600px;margin:40px auto;color:#1f2937}
+            .header{background:linear-gradient(135deg,#1a6fc4,#17a876);color:#fff;padding:20px;border-radius:8px;margin-bottom:20px}
+            .row{display:flex;justify-content:space-between;padding:10px 0;border-bottom:1px solid #f3f4f6;font-size:.9rem}
+            .total{font-size:1.75rem;font-weight:800;color:#1a6fc4;text-align:center;padding:20px;background:#e8f2fd;border-radius:8px;margin-top:20px}
+            .footer{text-align:center;color:#9ca3af;font-size:.75rem;margin-top:20px}
+            @media print{.no-print{display:none}}
+        </style></head><body>
+        <div class="header">
+            <h2 style="margin:0;font-size:1.4rem">QUITTANCE DE PAIEMENT</h2>
+            <p style="margin:6px 0 0;opacity:.85;font-size:.85rem">
+                ISI IMMO â€” RÃ©f. QUI-'.str_pad($paiement->id,4,'0',STR_PAD_LEFT).'
+            </p>
+        </div>
+        <div class="row"><span>Client</span><strong>'.($paiement->client->nom_complet ?? '-').'</strong></div>
+        <div class="row"><span>Bien</span><strong>'.($paiement->bien->nom ?? '-').'</strong></div>
+        <div class="row"><span>Ville</span><span>'.($paiement->bien->ville ?? '-').'</span></div>
+        <div class="row"><span>Type de frais</span><span>'.ucfirst($paiement->type_frais ?? $paiement->type ?? '-').'</span></div>
+        <div class="row"><span>Mode de paiement</span><span>'.ucfirst($paiement->mode_paiement ?? 'EspÃ¨ces').'</span></div>
+        <div class="row"><span>Date</span><span>'.now()->format('d/m/Y').'</span></div>
+        <div class="row"><span>Statut</span><span style="color:#17a876;font-weight:700">âœ… ValidÃ©</span></div>
+        <div class="total">'.number_format($paiement->montant, 0, ',', ' ').' FCFA</div>
+        <div class="footer">
+            Document gÃ©nÃ©rÃ© par ISI IMMO<br>
+            Institut SupÃ©rieur d\'Informatique â€” Dakar, SÃ©nÃ©gal
+        </div>
+        <div class="no-print" style="text-align:center;margin-top:24px">
+            <button onclick="window.print()"
+                    style="background:#1a6fc4;color:#fff;border:none;padding:10px 28px;border-radius:6px;cursor:pointer;font-size:1rem;font-weight:600">
+                ðŸ–¨ï¸ Imprimer / Sauvegarder PDF
+            </button>
+        </div>
+        </body></html>';
+
+        return response($html)->header('Content-Type', 'text/html');
+    }
+
+    public function destroy(Paiement $paiement)
+    {
+        $paiement->update(['statut' => 'annule']);
+        return back()->with('success', 'Paiement annulÃ©.');
+    }
+}
+
+===== VisiteController.php =====
+
+<?php
+
+namespace App\Http\Controllers\Agent;
+
+use App\Http\Controllers\Controller;
+use App\Models\Visite;
+use Illuminate\Http\Request;
+
+class VisiteController extends Controller
+{
+    public function index(Request $request)
+    {
+        $query = Visite::with(['client', 'bien'])->latest();
+
+        if ($request->filled('statut')) {
+            $query->where('statut', $request->statut);
+        }
+        if ($request->filled('date')) {
+            $query->whereRaw('"date_souhaitee"::date = ?', [$request->date]);
+        }
+
+        $visites = $query->paginate(15);
+
+        $stats = [
+            'en_attente' => Visite::where('statut', 'en_attente')->count(),
+            'confirmee'  => Visite::where('statut', 'confirmee')->count(),
+            'finalisee'  => Visite::where('statut', 'finalisee')->count(),
+            'annulee'    => Visite::where('statut', 'annulee')->count(),
+        ];
+
+        return view('agent.visites.index', compact('visites', 'stats'));
+    }
+
+    public function confirmer(Visite $visite)
+    {
+        $visite->update(['statut' => 'confirmee']);
+        return back()->with('success', 'Visite confirmÃ©e avec succÃ¨s.');
+    }
+
+    public function finaliser(Visite $visite)
+    {
+        $visite->update(['statut' => 'finalisee']);
+        return back()->with('success', 'Visite finalisÃ©e.');
+    }
+
+    public function annuler(Visite $visite)
+    {
+        $visite->update(['statut' => 'annulee']);
+        return back()->with('success', 'Visite annulÃ©e.');
+    }
+
+    public function destroy(Visite $visite)
+    {
+        $visite->delete();
+        return back()->with('success', 'Visite supprimÃ©e.');
+    }
+
+    // MÃ©thodes PDF (placeholder)
+    public function bonVisite(Visite $visite)
+    {
+        return back()->with('success', 'FonctionnalitÃ© PDF bientÃ´t disponible.');
+    }
+
+    public function contrat(Visite $visite)
+    {
+        return back()->with('success', 'FonctionnalitÃ© contrat bientÃ´t disponible.');
+    }
+}
+
+===== AuthController.php =====
+
+<?php
+
+namespace App\Http\Controllers\Api;
+
+use App\Http\Controllers\Controller;
+use App\Models\User;
+use Illuminate\Http\Request;
+use Illuminate\Support\Facades\Auth;
+use Illuminate\Support\Facades\Hash;
+
+class AuthController extends Controller
+{
+    // â”€â”€ Connexion â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€
+    public function login(Request $request)
+    {
+        $request->validate([
+            'email'    => 'required|email',
+            'password' => 'required|string',
+        ]);
+
+        if (!Auth::attempt($request->only('email', 'password'))) {
+            return response()->json([
+                'message' => 'Email ou mot de passe incorrect.'
+            ], 401);
+        }
+
+        $user  = Auth::user();
+        $token = $user->createToken('isi-immo-mobile')->plainTextToken;
+
+        return response()->json([
+            'token' => $token,
+            'user'  => [
+                'id'        => $user->id,
+                'nom'       => $user->nom,
+                'prenom'    => $user->prenom,
+                'email'     => $user->email,
+                'role'      => $user->role,
+                'telephone' => $user->telephone,
+            ],
+        ]);
+    }
+
+    // â”€â”€ Inscription â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€
+    public function register(Request $request)
+    {
+        $data = $request->validate([
+            'nom'       => 'required|string|max:100',
+            'prenom'    => 'required|string|max:100',
+            'email'     => 'required|email|unique:users,email',
+            'password'  => 'required|string|min:6',
+            'telephone' => 'nullable|string|max:20',
+            'role'      => 'nullable|in:client,proprietaire',
+        ]);
+
+        $user = User::create([
+            'nom'       => $data['nom'],
+            'prenom'    => $data['prenom'],
+            'email'     => $data['email'],
+            'password'  => Hash::make($data['password']),
+            'telephone' => $data['telephone'] ?? null,
+            'role'      => $data['role'] ?? 'client',
+        ]);
+
+        $token = $user->createToken('isi-immo-mobile')->plainTextToken;
+
+        return response()->json([
+            'token' => $token,
+            'user'  => [
+                'id'        => $user->id,
+                'nom'       => $user->nom,
+                'prenom'    => $user->prenom,
+                'email'     => $user->email,
+                'role'      => $user->role,
+                'telephone' => $user->telephone,
+            ],
+        ], 201);
+    }
+
+    // â”€â”€ DÃ©connexion â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€
+    public function logout(Request $request)
+    {
+        $request->user()->currentAccessToken()->delete();
+        return response()->json(['message' => 'DÃ©connectÃ© avec succÃ¨s.']);
+    }
+
+    // â”€â”€ Profil utilisateur â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€
+    public function me(Request $request)
+    {
+        $user = $request->user();
+        return response()->json([
+            'id'        => $user->id,
+            'nom'       => $user->nom,
+            'prenom'    => $user->prenom,
+            'email'     => $user->email,
+            'role'      => $user->role,
+            'telephone' => $user->telephone,
+        ]);
+    }
+}
+
+===== BienController.php =====
+
+<?php
+
+namespace App\Http\Controllers\Api;
+
+use App\Http\Controllers\Controller;
+use App\Models\Bien;
+use Illuminate\Http\Request;
+
+class BienController extends Controller
+{
+    public function index(Request $request)
+    {
+        $query = Bien::with('images')
+            ->where('statut', 'libre')
+            ->whereRaw('"valide" = true')
+            ->whereRaw('"actif" = true');
+
+        if ($request->filled('q')) {
+            $q = $request->q;
+            $query->where(function ($sub) use ($q) {
+                $sub->where('nom', 'ilike', "%{$q}%")
+                    ->orWhere('ville', 'ilike', "%{$q}%")
+                    ->orWhere('quartier', 'ilike', "%{$q}%")
+                    ->orWhere('reference', 'ilike', "%{$q}%");
+            });
+        }
+
+        if ($request->filled('type'))      $query->where('type', $request->type);
+        if ($request->filled('operation')) $query->where('operation', $request->operation);
+        if ($request->filled('prix_max'))  $query->where('prix', '<=', $request->prix_max);
+
+        match ($request->get('sort', 'recent')) {
+            'prix_asc'  => $query->orderBy('prix', 'asc'),
+            'prix_desc' => $query->orderBy('prix', 'desc'),
+            default     => $query->latest(),
+        };
+
+        $biens = $query->paginate(10);
+
+        // âœ… collect() pour convertir l'array en Collection
+        return response()->json([
+            'data'         => collect($biens->items())->map(fn($b) => $this->formatBien($b))->values(),
+            'current_page' => $biens->currentPage(),
+            'last_page'    => $biens->lastPage(),
+            'total'        => $biens->total(),
+        ]);
+    }
+
+    public function show($id)
+    {
+        $bien = Bien::with('images')->find($id);
+
+        if (!$bien) {
+            return response()->json(['message' => 'Bien introuvable'], 404);
+        }
+
+        $bien->increment('nb_vues');
+
+        return response()->json($this->formatBien($bien, true));
+    }
+
+    private function formatBien(Bien $bien, bool $detail = false): array
+    {
+        $data = [
+            'id'           => $bien->id,
+            'reference'    => $bien->reference,
+            'nom'          => $bien->nom,
+            'type'         => $bien->type,
+            'operation'    => $bien->operation,
+            'prix'         => $bien->prix,
+            'prix_label'   => $bien->prix_label,
+            'ville'        => $bien->ville,
+            'quartier'     => $bien->quartier,
+            'surface'      => $bien->surface,
+            'chambres'     => $bien->chambres,
+            'salles_bain'  => $bien->salles_bain,
+            'parking'      => $bien->parking,
+            'climatisation'=> $bien->climatisation,
+            'meuble'       => $bien->meuble,
+            'statut'       => $bien->statut,
+            'nb_vues'      => $bien->nb_vues,
+            'images'       => $bien->images->map(fn($img) => [
+                'id'         => $img->id,
+                'url'        => $img->url,
+                'principale' => $img->principale,
+            ])->values(),
+        ];
+
+        if ($detail) {
+            $data['adresse']     = $bien->adresse;
+            $data['description'] = $bien->description;
+            $data['created_at']  = $bien->created_at?->format('d/m/Y');
+        }
+
+        return $data;
+    }
+}
+
+===== FavoriController.php =====
+
+<?php
+
+namespace App\Http\Controllers\Api;
+
+use App\Http\Controllers\Controller;
+use App\Models\Favori;
+use App\Models\Bien;
+use Illuminate\Http\Request;
+
+class FavoriController extends Controller
+{
+    // â”€â”€ Toggle favori â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€
+    public function toggle(Request $request, $bienId)
+    {
+        $bien = Bien::find($bienId);
+        if (!$bien) {
+            return response()->json(['message' => 'Bien introuvable'], 404);
+        }
+
+        $userId  = $request->user()->id;
+        $favori  = Favori::where('user_id', $userId)->where('bien_id', $bienId)->first();
+
+        if ($favori) {
+            $favori->delete();
+            return response()->json(['favori' => false, 'message' => 'RetirÃ© des favoris']);
+        }
+
+        Favori::create(['user_id' => $userId, 'bien_id' => $bienId]);
+        return response()->json(['favori' => true, 'message' => 'AjoutÃ© aux favoris']);
+    }
+
+    // â”€â”€ Liste des favoris â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€
+    public function index(Request $request)
+    {
+        $favoriIds = Favori::where('user_id', $request->user()->id)->pluck('bien_id');
+
+        $biens = Bien::with('images')
+            ->whereIn('id', $favoriIds)
+            ->get()
+            ->map(fn($b) => [
+                'id'        => $b->id,
+                'nom'       => $b->nom,
+                'type'      => $b->type,
+                'operation' => $b->operation,
+                'prix'      => $b->prix,
+                'prix_label'=> $b->prix_label,
+                'ville'     => $b->ville,
+                'statut'    => $b->statut,
+                'images'    => $b->images->map(fn($img) => ['url' => $img->url]),
+            ]);
+
+        return response()->json($biens);
+    }
+}
+
+===== VisiteController.php =====
+
+<?php
+
+namespace App\Http\Controllers\Api;
+
+use App\Http\Controllers\Controller;
+use App\Models\Visite;
+use Illuminate\Http\Request;
+
+class VisiteController extends Controller
+{
+    // â”€â”€ Mes visites â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€
+    public function index(Request $request)
+    {
+        $visites = Visite::with('bien')
+            ->where('client_id', $request->user()->id)
+            ->latest()
+            ->get()
+            ->map(fn($v) => $this->formatVisite($v));
+
+        return response()->json($visites);
+    }
+
+    // â”€â”€ Demander une visite â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€
+    public function store(Request $request)
+    {
+        $data = $request->validate([
+            'bien_id'        => 'required|exists:biens,id',
+            'date_souhaitee' => 'required|date|after:now',
+            'message'        => 'nullable|string|max:500',
+        ]);
+
+        // VÃ©rifier si une visite existe dÃ©jÃ 
+        $existe = Visite::where('client_id', $request->user()->id)
+            ->where('bien_id', $data['bien_id'])
+            ->whereIn('statut', ['en_attente', 'confirmee'])
+            ->exists();
+
+        if ($existe) {
+            return response()->json([
+                'message' => 'Vous avez dÃ©jÃ  une visite en cours pour ce bien.'
+            ], 422);
+        }
+
+        $visite = Visite::create([
+            'client_id'      => $request->user()->id,
+            'bien_id'        => $data['bien_id'],
+            'date_souhaitee' => $data['date_souhaitee'],
+            'message'        => $data['message'] ?? null,
+            'statut'         => 'en_attente',
+        ]);
+
+        $visite->load('bien');
+
+        return response()->json([
+            'message' => 'Demande de visite envoyÃ©e avec succÃ¨s.',
+            'visite'  => $this->formatVisite($visite),
+        ], 201);
+    }
+
+    // â”€â”€ Annuler une visite â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€
+    public function destroy(Request $request, $id)
+    {
+        $visite = Visite::where('id', $id)
+            ->where('client_id', $request->user()->id)
+            ->first();
+
+        if (!$visite) {
+            return response()->json(['message' => 'Visite introuvable'], 404);
+        }
+
+        $visite->delete();
+
+        return response()->json(['message' => 'Visite annulÃ©e.']);
+    }
+
+    // â”€â”€ Format rÃ©ponse â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€
+    private function formatVisite(Visite $visite): array
+    {
+        return [
+            'id'             => $visite->id,
+            'bien_id'        => $visite->bien_id,
+            'date_souhaitee' => $visite->date_souhaitee,
+            'statut'         => $visite->statut,
+            'message'        => $visite->message,
+            'bien'           => $visite->bien ? [
+                'id'    => $visite->bien->id,
+                'nom'   => $visite->bien->nom,
+                'ville' => $visite->bien->ville,
+            ] : null,
+        ];
+    }
+}
+
+===== AuthenticatedSessionController.php =====
+
+<?php
+
+namespace App\Http\Controllers\Auth;
+
+use App\Http\Controllers\Controller;
+use App\Http\Requests\Auth\LoginRequest;
+use Illuminate\Http\RedirectResponse;
+use Illuminate\Http\Request;
+use Illuminate\Support\Facades\Auth;
+use Illuminate\View\View;
+
+class AuthenticatedSessionController extends Controller
+{
+    /**
+     * Display the login view.
+     */
+    public function create(): View
+    {
+        return view('auth.login');
+    }
+
+    /**
+     * Handle an incoming authentication request.
+     */
+    public function store(LoginRequest $request): RedirectResponse
+    {
+        $request->authenticate();
+
+        $request->session()->regenerate();
+
+        return redirect()->intended(route('dashboard', absolute: false));
+    }
+
+    /**
+     * Destroy an authenticated session.
+     */
+    public function destroy(Request $request): RedirectResponse
+    {
+        Auth::guard('web')->logout();
+
+        $request->session()->invalidate();
+
+        $request->session()->regenerateToken();
+
+        return redirect('/');
+    }
+}
+
+===== ConfirmablePasswordController.php =====
+
+<?php
+
+namespace App\Http\Controllers\Auth;
+
+use App\Http\Controllers\Controller;
+use Illuminate\Http\RedirectResponse;
+use Illuminate\Http\Request;
+use Illuminate\Support\Facades\Auth;
+use Illuminate\Validation\ValidationException;
+use Illuminate\View\View;
+
+class ConfirmablePasswordController extends Controller
+{
+    /**
+     * Show the confirm password view.
+     */
+    public function show(): View
+    {
+        return view('auth.confirm-password');
+    }
+
+    /**
+     * Confirm the user's password.
+     */
+    public function store(Request $request): RedirectResponse
+    {
+        if (! Auth::guard('web')->validate([
+            'email' => $request->user()->email,
+            'password' => $request->password,
+        ])) {
+            throw ValidationException::withMessages([
+                'password' => __('auth.password'),
+            ]);
+        }
+
+        $request->session()->put('auth.password_confirmed_at', time());
+
+        return redirect()->intended(route('dashboard', absolute: false));
+    }
+}
+
+===== EmailVerificationNotificationController.php =====
+
+<?php
+
+namespace App\Http\Controllers\Auth;
+
+use App\Http\Controllers\Controller;
+use Illuminate\Http\RedirectResponse;
+use Illuminate\Http\Request;
+
+class EmailVerificationNotificationController extends Controller
+{
+    /**
+     * Send a new email verification notification.
+     */
+    public function store(Request $request): RedirectResponse
+    {
+        if ($request->user()->hasVerifiedEmail()) {
+            return redirect()->intended(route('dashboard', absolute: false));
+        }
+
+        $request->user()->sendEmailVerificationNotification();
+
+        return back()->with('status', 'verification-link-sent');
+    }
+}
+
+===== EmailVerificationPromptController.php =====
+
+<?php
+
+namespace App\Http\Controllers\Auth;
+
+use App\Http\Controllers\Controller;
+use Illuminate\Http\RedirectResponse;
+use Illuminate\Http\Request;
+use Illuminate\View\View;
+
+class EmailVerificationPromptController extends Controller
+{
+    /**
+     * Display the email verification prompt.
+     */
+    public function __invoke(Request $request): RedirectResponse|View
+    {
+        return $request->user()->hasVerifiedEmail()
+                    ? redirect()->intended(route('dashboard', absolute: false))
+                    : view('auth.verify-email');
+    }
+}
+
+===== NewPasswordController.php =====
+
+<?php
+
+namespace App\Http\Controllers\Auth;
+
+use App\Http\Controllers\Controller;
+use App\Models\User;
+use Illuminate\Auth\Events\PasswordReset;
+use Illuminate\Http\RedirectResponse;
+use Illuminate\Http\Request;
+use Illuminate\Support\Facades\Hash;
+use Illuminate\Support\Facades\Password;
+use Illuminate\Support\Str;
+use Illuminate\Validation\Rules;
+use Illuminate\Validation\ValidationException;
+use Illuminate\View\View;
+
+class NewPasswordController extends Controller
+{
+    /**
+     * Display the password reset view.
+     */
+    public function create(Request $request): View
+    {
+        return view('auth.reset-password', ['request' => $request]);
+    }
+
+    /**
+     * Handle an incoming new password request.
+     *
+     * @throws ValidationException
+     */
+    public function store(Request $request): RedirectResponse
+    {
+        $request->validate([
+            'token' => ['required'],
+            'email' => ['required', 'email'],
+            'password' => ['required', 'confirmed', Rules\Password::defaults()],
+        ]);
+
+        // Here we will attempt to reset the user's password. If it is successful we
+        // will update the password on an actual user model and persist it to the
+        // database. Otherwise we will parse the error and return the response.
+        $status = Password::reset(
+            $request->only('email', 'password', 'password_confirmation', 'token'),
+            function (User $user) use ($request) {
+                $user->forceFill([
+                    'password' => Hash::make($request->password),
+                    'remember_token' => Str::random(60),
+                ])->save();
+
+                event(new PasswordReset($user));
+            }
+        );
+
+        // If the password was successfully reset, we will redirect the user back to
+        // the application's home authenticated view. If there is an error we can
+        // redirect them back to where they came from with their error message.
+        return $status == Password::PASSWORD_RESET
+                    ? redirect()->route('login')->with('status', __($status))
+                    : back()->withInput($request->only('email'))
+                        ->withErrors(['email' => __($status)]);
+    }
+}
+
+===== PasswordController.php =====
+
+<?php
+
+namespace App\Http\Controllers\Auth;
+
+use App\Http\Controllers\Controller;
+use Illuminate\Http\RedirectResponse;
+use Illuminate\Http\Request;
+use Illuminate\Support\Facades\Hash;
+use Illuminate\Validation\Rules\Password;
+
+class PasswordController extends Controller
+{
+    /**
+     * Update the user's password.
+     */
+    public function update(Request $request): RedirectResponse
+    {
+        $validated = $request->validateWithBag('updatePassword', [
+            'current_password' => ['required', 'current_password'],
+            'password' => ['required', Password::defaults(), 'confirmed'],
+        ]);
+
+        $request->user()->update([
+            'password' => Hash::make($validated['password']),
+        ]);
+
+        return back()->with('status', 'password-updated');
+    }
+}
+
+===== PasswordResetLinkController.php =====
+
+<?php
+
+namespace App\Http\Controllers\Auth;
+
+use App\Http\Controllers\Controller;
+use Illuminate\Http\RedirectResponse;
+use Illuminate\Http\Request;
+use Illuminate\Support\Facades\Password;
+use Illuminate\Validation\ValidationException;
+use Illuminate\View\View;
+
+class PasswordResetLinkController extends Controller
+{
+    /**
+     * Display the password reset link request view.
+     */
+    public function create(): View
+    {
+        return view('auth.forgot-password');
+    }
+
+    /**
+     * Handle an incoming password reset link request.
+     *
+     * @throws ValidationException
+     */
+    public function store(Request $request): RedirectResponse
+    {
+        $request->validate([
+            'email' => ['required', 'email'],
+        ]);
+
+        // We will send the password reset link to this user. Once we have attempted
+        // to send the link, we will examine the response then see the message we
+        // need to show to the user. Finally, we'll send out a proper response.
+        $status = Password::sendResetLink(
+            $request->only('email')
+        );
+
+        return $status == Password::RESET_LINK_SENT
+                    ? back()->with('status', __($status))
+                    : back()->withInput($request->only('email'))
+                        ->withErrors(['email' => __($status)]);
+    }
+}
+
+===== RegisteredUserController.php =====
+
+<?php
+
+namespace App\Http\Controllers\Auth;
+
+use App\Http\Controllers\Controller;
+use App\Models\User;
+use Illuminate\Auth\Events\Registered;
+use Illuminate\Http\RedirectResponse;
+use Illuminate\Http\Request;
+use Illuminate\Support\Facades\Auth;
+use Illuminate\Support\Facades\Hash;
+use Illuminate\Validation\Rule;
+use Illuminate\View\View;
+
+class RegisteredUserController extends Controller
+{
+    public function create(): View
+    {
+        return view('auth.register');
+    }
+
+    public function store(Request $request): RedirectResponse
+    {
+        $request->validate([
+            'prenom'   => ['required', 'string', 'max:100'],
+            'nom'      => ['required', 'string', 'max:100'],
+            'email'    => ['required', 'string', 'lowercase', 'email', 'max:255', 'unique:users'],
+            'telephone'=> ['nullable', 'string', 'max:20'],
+            'role'     => ['required', Rule::in(['client', 'proprietaire'])],
+            'password' => ['required', 'confirmed', \Illuminate\Validation\Rules\Password::defaults()],
+        ]);
+
+        $user = User::create([
+            'prenom'    => $request->prenom,
+            'nom'       => $request->nom,
+            'email'     => $request->email,
+            'telephone' => $request->telephone,
+            'role'      => $request->role,
+            'password'  => Hash::make($request->password),
+        ]);
+
+        event(new Registered($user));
+        Auth::login($user);
+
+        return redirect()->route('dashboard');
+    }
+}
+
+===== VerifyEmailController.php =====
+
+<?php
+
+namespace App\Http\Controllers\Auth;
+
+use App\Http\Controllers\Controller;
+use Illuminate\Auth\Events\Verified;
+use Illuminate\Foundation\Auth\EmailVerificationRequest;
+use Illuminate\Http\RedirectResponse;
+
+class VerifyEmailController extends Controller
+{
+    /**
+     * Mark the authenticated user's email address as verified.
+     */
+    public function __invoke(EmailVerificationRequest $request): RedirectResponse
+    {
+        if ($request->user()->hasVerifiedEmail()) {
+            return redirect()->intended(route('dashboard', absolute: false).'?verified=1');
+        }
+
+        if ($request->user()->markEmailAsVerified()) {
+            event(new Verified($request->user()));
+        }
+
+        return redirect()->intended(route('dashboard', absolute: false).'?verified=1');
+    }
+}
+
+===== DashboardController.php =====
+
+<?php
+
+namespace App\Http\Controllers\Client;
+
+use App\Http\Controllers\Controller;
+use App\Models\Bien;
+use App\Models\Favori;
+use App\Models\Visite;
+use Illuminate\Support\Facades\Auth;
+
+class DashboardController extends Controller
+{
+    public function index()
+    {
+        $user = Auth::user();
+
+        $visites = Visite::with('bien')
+            ->where('client_id', $user->id)
+            ->latest()
+            ->take(5)
+            ->get();
+
+        // RÃ©cupÃ©rer les biens favoris via la table pivot 'favoris'
+        $favorisBienIds = Favori::where('user_id', $user->id)
+            ->pluck('bien_id');
+
+        $favoris = Bien::with('images')
+            ->whereIn('id', $favorisBienIds)
+            ->latest()
+            ->take(5)
+            ->get();
+
+        $stats = [
+            'visites_total'      => Visite::where('client_id', $user->id)->count(),
+            'visites_confirmees' => Visite::where('client_id', $user->id)->where('statut', 'confirmee')->count(),
+            'visites_attente'    => Visite::where('client_id', $user->id)->where('statut', 'en_attente')->count(),
+            'favoris_total'      => Favori::where('user_id', $user->id)->count(),
+        ];
+
+        return view('client.dashboard', compact('visites', 'favoris', 'stats'));
+    }
+}
+
+===== FavoriController.php =====
+
+<?php
+
+namespace App\Http\Controllers\Client;
+
+use App\Http\Controllers\Controller;
+use App\Models\Bien;
+use App\Models\Favori;
+use Illuminate\Support\Facades\Auth;
+
+class FavoriController extends Controller
+{
+    public function index()
+    {
+        $favorisBienIds = Favori::where('user_id', Auth::id())->pluck('bien_id');
+
+        $favoris = Bien::with('images')
+            ->whereIn('id', $favorisBienIds)
+            ->latest()
+            ->paginate(12);
+
+        return view('client.favoris.index', compact('favoris'));
+    }
+
+    public function toggle(Bien $bien)
+    {
+        $userId = Auth::id();
+        $favori = Favori::where('user_id', $userId)
+            ->where('bien_id', $bien->id)
+            ->first();
+
+        if ($favori) {
+            $favori->delete();
+            $isFavori = false;
+        } else {
+            Favori::create([
+                'user_id' => $userId,
+                'bien_id' => $bien->id,
+            ]);
+            $isFavori = true;
+        }
+
+        if (request()->expectsJson()) {
+            return response()->json(['favori' => $isFavori]);
+        }
+
+        return back()->with('success', $isFavori ? 'AjoutÃ© aux favoris â¤ï¸' : 'RetirÃ© des favoris');
+    }
+}
+
+===== VisiteController.php =====
+
+<?php
+
+namespace App\Http\Controllers\Client;
+
+use App\Http\Controllers\Controller;
+use App\Models\Visite;
+use Illuminate\Http\Request;
+use Illuminate\Support\Facades\Auth;
+
+class VisiteController extends Controller
+{
+    public function index()
+    {
+        $user = Auth::user();
+
+        $visites = Visite::with('bien')
+            ->where('client_id', $user->id)
+            ->latest()
+            ->paginate(10);
+
+        $stats = [
+            'en_attente' => Visite::where('client_id', $user->id)->where('statut', 'en_attente')->count(),
+            'confirmee'  => Visite::where('client_id', $user->id)->where('statut', 'confirmee')->count(),
+            'finalisee'  => Visite::where('client_id', $user->id)->where('statut', 'finalisee')->count(),
+            'annulee'    => Visite::where('client_id', $user->id)->where('statut', 'annulee')->count(),
+        ];
+
+        return view('client.visites.index', compact('visites', 'stats'));
+    }
+
+    public function store(Request $request)
+    {
+        $request->validate([
+            'bien_id'       => 'required|exists:biens,id',
+            'date_souhaitee'=> 'required|date|after:now',
+            'message'       => 'nullable|string|max:500',
+        ]);
+
+        // VÃ©rifier si une visite en attente existe dÃ©jÃ 
+        $existe = Visite::where('client_id', Auth::id())
+            ->where('bien_id', $request->bien_id)
+            ->whereIn('statut', ['en_attente', 'confirmee'])
+            ->exists();
+
+        if ($existe) {
+            return back()->with('error', 'Vous avez dÃ©jÃ  une visite en cours pour ce bien.');
+        }
+
+        Visite::create([
+            'client_id'      => Auth::id(),
+            'bien_id'        => $request->bien_id,
+            'date_souhaitee' => $request->date_souhaitee,
+            'message'        => $request->message,
+            'statut'         => 'en_attente',
+        ]);
+
+        return back()->with('success', 'Demande de visite envoyÃ©e ! Un agent vous contactera sous 24h.');
+    }
+
+    public function destroy(Visite $visite)
+    {
+        abort_if($visite->client_id !== Auth::id(), 403);
+        $visite->delete();
+        return back()->with('success', 'Visite annulÃ©e.');
+    }
+}
+
+===== BienController.php =====
+
+<?php
+
+namespace App\Http\Controllers\Proprietaire;
+
+use App\Http\Controllers\Controller;
+use App\Models\Bien;
+use Illuminate\Http\Request;
+use Illuminate\Support\Facades\Auth;
+
+class BienController extends Controller
+{
+    public function index()
+    {
+        $biens = Bien::with('images')
+            ->where('user_id', Auth::id())
+            ->latest()
+            ->paginate(12);
+        return view('proprietaire.biens.index', compact('biens'));
+    }
+
+    public function create()
+    {
+        return view('proprietaire.biens.form');
+    }
+
+    public function store(Request $request)
+    {
+        $data = $request->validate([
+            'nom'         => 'required|string|max:255',
+            'type'        => 'required|in:appartement,villa,terrain,commerce,bureau',
+            'operation'   => 'required|in:location,vente',
+            'prix'        => 'required|numeric|min:0',
+            'ville'       => 'required|string|max:100',
+            'quartier'    => 'nullable|string|max:100',
+            'description' => 'nullable|string',
+            'surface'     => 'nullable|numeric|min:0',
+            'chambres'    => 'nullable|integer|min:0',
+            'salles_bain' => 'nullable|integer|min:0',
+            'etage'       => 'nullable|integer|min:0',
+            'images.*'    => 'nullable|image|max:5120',
+        ]);
+
+        $data['user_id']       = Auth::id();
+        $data['parking']       = $request->boolean('parking');
+        $data['climatisation'] = $request->boolean('climatisation');
+        $data['meuble']        = $request->boolean('meuble');
+        $data['valide']        = false;
+        $data['actif']         = true;
+        $data['statut']        = 'libre';
+
+        $bien = Bien::create($data);
+
+        if ($request->hasFile('images')) {
+            foreach ($request->file('images') as $i => $file) {
+                $chemin = $file->store('biens', 'public');
+                $bien->images()->create(['chemin' => $chemin, 'ordre' => $i + 1, 'principale' => $i === 0]);
+            }
+        }
+
+        return redirect()->route('proprietaire.biens.index')
+            ->with('success', 'Bien ajoutÃ© ! Il sera visible aprÃ¨s validation par un agent.');
+    }
+
+    public function edit(Bien $bien)
+    {
+        abort_if($bien->user_id !== Auth::id(), 403);
+        $bien->load('images');
+        return view('proprietaire.biens.form', compact('bien'));
+    }
+
+    public function update(Request $request, Bien $bien)
+    {
+        abort_if($bien->user_id !== Auth::id(), 403);
+
+        $data = $request->validate([
+            'nom'         => 'required|string|max:255',
+            'type'        => 'required|in:appartement,villa,terrain,commerce,bureau',
+            'operation'   => 'required|in:location,vente',
+            'prix'        => 'required|numeric|min:0',
+            'ville'       => 'required|string|max:100',
+            'quartier'    => 'nullable|string|max:100',
+            'description' => 'nullable|string',
+            'surface'     => 'nullable|numeric|min:0',
+            'chambres'    => 'nullable|integer|min:0',
+            'salles_bain' => 'nullable|integer|min:0',
+            'etage'       => 'nullable|integer|min:0',
+            'images.*'    => 'nullable|image|max:5120',
+        ]);
+
+        $data['parking']       = $request->boolean('parking');
+        $data['climatisation'] = $request->boolean('climatisation');
+        $data['meuble']        = $request->boolean('meuble');
+
+        $bien->update($data);
+
+        if ($request->hasFile('images')) {
+            $ordre = $bien->images()->max('ordre') ?? 0;
+            foreach ($request->file('images') as $file) {
+                $chemin = $file->store('biens', 'public');
+                $bien->images()->create(['chemin' => $chemin, 'ordre' => ++$ordre, 'principale' => false]);
+            }
+        }
+
+        return redirect()->route('proprietaire.biens.index')
+            ->with('success', 'Bien modifiÃ© avec succÃ¨s.');
+    }
+
+    public function destroy(Bien $bien)
+    {
+        abort_if($bien->user_id !== Auth::id(), 403);
+        $bien->delete();
+        return redirect()->route('proprietaire.biens.index')
+            ->with('success', 'Bien supprimÃ©.');
+    }
+}
+
+===== DashboardController.php =====
+
+<?php
+
+namespace App\Http\Controllers\Proprietaire;
+
+use App\Http\Controllers\Controller;
+use App\Models\Bien;
+use App\Models\Visite;
+use Illuminate\Support\Facades\Auth;
+
+class DashboardController extends Controller
+{
+    public function index()
+    {
+        $user = Auth::user();
+
+        $biens = Bien::with('images')
+            ->where('user_id', $user->id)
+            ->latest()
+            ->get();
+
+        $bienIds = $biens->pluck('id');
+
+        $stats = [
+            'biens_total'    => $biens->count(),
+            'biens_libres'   => $biens->where('statut', 'libre')->count(),
+            'biens_occupes'  => $biens->whereIn('statut', ['occupe', 'sous_compromis'])->count(),
+            'visites_attente'=> Visite::whereIn('bien_id', $bienIds)->where('statut', 'en_attente')->count(),
+        ];
+
+        return view('proprietaire.dashboard', compact('biens', 'stats'));
+    }
+}
+
+===== BienController.php =====
+
+<?php
+
+namespace App\Http\Controllers\Public;
+
+use App\Http\Controllers\Controller;
+use App\Models\Bien;
+use Illuminate\Http\Request;
+
+class BienController extends Controller
+{
+    public function index(Request $request)
+    {
+        $query = Bien::with('images')
+            ->where('statut', 'libre')
+            ->whereRaw('"valide" = true')
+            ->whereRaw('"actif" = true');
+
+        if ($request->filled('q')) {
+            $q = $request->q;
+            $query->where(function ($sub) use ($q) {
+                $sub->where('nom', 'ilike', "%{$q}%")
+                    ->orWhere('ville', 'ilike', "%{$q}%")
+                    ->orWhere('quartier', 'ilike', "%{$q}%")
+                    ->orWhere('reference', 'ilike', "%{$q}%");
+            });
+        }
+
+        if ($request->filled('type'))      $query->where('type', $request->type);
+        if ($request->filled('operation')) $query->where('operation', $request->operation);
+        if ($request->filled('prix_max'))  $query->where('prix', '<=', $request->prix_max);
+
+        match ($request->sort) {
+            'prix_asc'  => $query->orderBy('prix', 'asc'),
+            'prix_desc' => $query->orderBy('prix', 'desc'),
+            default     => $query->latest(),
+        };
+
+        $biens = $query->paginate(9);
+
+        return view('public.biens.index', compact('biens'));
+    }
+
+    public function show(Bien $bien)
+    {
+        $bien->load('images');
+
+        $bien->increment('nb_vues');
+
+        $biensSimilaires = Bien::with('images')
+            ->where('statut', 'libre')
+            ->whereRaw('"valide" = true')
+            ->whereRaw('"actif" = true')
+            ->where('type', $bien->type)
+            ->where('id', '!=', $bien->id)
+            ->latest()
+            ->take(3)
+            ->get();
+
+        return view('public.biens.show', compact('bien', 'biensSimilaires'));
+    }
+}
+
+===== HomeController.php =====
+
+<?php
+
+namespace App\Http\Controllers\Public;
+
+use App\Http\Controllers\Controller;
+use App\Models\Bien;
+use App\Models\User;
+use App\Models\Visite;
+
+class HomeController extends Controller
+{
+    public function index()
+    {
+        $biensRecents = Bien::with('images')
+            ->disponible()
+            ->latest()
+            ->take(6)
+            ->get();
+
+        $stats = [
+            'biens_disponibles' => Bien::disponible()->count(),
+            'clients_inscrits'  => User::where('role', 'client')->count(),
+            'transactions'      => Visite::where('statut', 'finalisee')->count(),
+            'agents'            => User::where('role', 'agent')->count(),
+        ];
+
+        $parType = Bien::disponible()
+            ->selectRaw('type, COUNT(*) as total')
+            ->groupBy('type')
+            ->pluck('total', 'type');
+
+        return view('public.home', compact('biensRecents', 'stats', 'parType'));
+    }
+}
+
+===== ChatbotController.php =====
+
+<?php
+
+namespace App\Http\Controllers;
+
+use Illuminate\Http\Request;
+use Illuminate\Support\Facades\Http;
+
+class ChatbotController extends Controller
+{
+    private string $systemPrompt = "Tu es l'assistant IA de ISI IMMO, une plateforme immobiliÃ¨re au SÃ©nÃ©gal dÃ©veloppÃ©e par des Ã©tudiants de l'Institut SupÃ©rieur d'Informatique (ISI) de Dakar.
+
+Ton rÃ´le :
+- Aider les utilisateurs Ã  trouver des biens immobiliers (appartements, villas, terrains, bureaux, commerces)
+- RÃ©pondre aux questions sur les processus de location et vente
+- Guider les clients, propriÃ©taires et agents sur l'utilisation de la plateforme
+- Donner des conseils immobiliers adaptÃ©s au marchÃ© sÃ©nÃ©galais
+
+Services ISI IMMO :
+- Annonces de biens vÃ©rifiÃ©s Ã  Dakar et dans tout le SÃ©nÃ©gal
+- SystÃ¨me de demande de visite en ligne
+- Gestion des favoris
+- Application mobile Flutter disponible
+- 3 types de comptes : Client, PropriÃ©taire, Agent
+
+Processus de visite : Le client demande une visite â†’ L'agent confirme â†’ La visite est planifiÃ©e
+
+RÃ©ponds toujours en franÃ§ais, de maniÃ¨re concise, amicale et professionnelle.
+Limite tes rÃ©ponses Ã  3-4 phrases maximum sauf si nÃ©cessaire.";
+
+    public function chat(Request $request)
+    {
+        $request->validate([
+            'messages' => 'required|array|max:20',
+            'messages.*.role' => 'required|in:user,assistant',
+            'messages.*.content' => 'required|string|max:2000',
+        ]);
+
+        $apiKey = config('services.anthropic.key');
+
+        if (!$apiKey) {
+            return response()->json(['error' => 'ClÃ© API non configurÃ©e'], 500);
+        }
+
+        try {
+            $response = Http::withHeaders([
+                'x-api-key'         => $apiKey,
+                'anthropic-version' => '2023-06-01',
+                'content-type'      => 'application/json',
+            ])->post('https://api.anthropic.com/v1/messages', [
+                'model'      => 'claude-haiku-4-5-20251001',
+                'max_tokens' => 600,
+                'system'     => $this->systemPrompt,
+                'messages'   => $request->messages,
+            ]);
+
+            if ($response->successful()) {
+                $data = $response->json();
+                return response()->json([
+                    'reply' => $data['content'][0]['text'] ?? 'DÃ©solÃ©, je ne peux pas rÃ©pondre pour le moment.'
+                ]);
+            }
+
+            return response()->json(['error' => 'Erreur API'], 500);
+
+        } catch (\Exception $e) {
+            return response()->json(['error' => 'Erreur serveur'], 500);
+        }
+    }
+}
+
+===== Controller.php =====
+
+<?php
+
+namespace App\Http\Controllers;
+
+abstract class Controller
+{
+    //
+}
+
+===== ProfileController.php =====
+
+<?php
+
+namespace App\Http\Controllers;
+
+use App\Http\Requests\ProfileUpdateRequest;
+use Illuminate\Http\RedirectResponse;
+use Illuminate\Http\Request;
+use Illuminate\Support\Facades\Auth;
+use Illuminate\Support\Facades\Redirect;
+use Illuminate\View\View;
+
+class ProfileController extends Controller
+{
+    /**
+     * Display the user's profile form.
+     */
+    public function edit(Request $request): View
+    {
+        return view('profile.edit', [
+            'user' => $request->user(),
+        ]);
+    }
+
+    /**
+     * Update the user's profile information.
+     */
+    public function update(ProfileUpdateRequest $request): RedirectResponse
+    {
+        $request->user()->fill($request->validated());
+
+        if ($request->user()->isDirty('email')) {
+            $request->user()->email_verified_at = null;
+        }
+
+        $request->user()->save();
+
+        return Redirect::route('profile.edit')->with('status', 'profile-updated');
+    }
+
+    /**
+     * Delete the user's account.
+     */
+    public function destroy(Request $request): RedirectResponse
+    {
+        $request->validateWithBag('userDeletion', [
+            'password' => ['required', 'current_password'],
+        ]);
+
+        $user = $request->user();
+
+        Auth::logout();
+
+        $user->delete();
+
+        $request->session()->invalidate();
+        $request->session()->regenerateToken();
+
+        return Redirect::to('/');
+    }
+}
+
+===== api.php =====
+
+<?php
+
+use App\Http\Controllers\Api\AuthController;
+use App\Http\Controllers\Api\BienController;
+use App\Http\Controllers\Api\VisiteController;
+use App\Http\Controllers\Api\FavoriController;
+use Illuminate\Support\Facades\Route;
+
+// â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•
+//  ROUTES PUBLIQUES (sans connexion)
+// â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•
+Route::post('/login',    [AuthController::class, 'login']);
+Route::post('/register', [AuthController::class, 'register']);
+
+Route::get('/biens',       [BienController::class, 'index']);
+Route::get('/biens/{id}',  [BienController::class, 'show']);
+
+// â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•
+//  ROUTES PROTÃ‰GÃ‰ES (avec token Sanctum)
+// â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•
+Route::middleware('auth:sanctum')->group(function () {
+
+    // Auth
+    Route::post('/logout', [AuthController::class, 'logout']);
+    Route::get('/me',      [AuthController::class, 'me']);
+
+    // Visites client
+    Route::get('/client/visites',         [VisiteController::class, 'index']);
+    Route::post('/client/visites',        [VisiteController::class, 'store']);
+    Route::delete('/client/visites/{id}', [VisiteController::class, 'destroy']);
+
+    // Favoris client
+    Route::get('/client/favoris',        [FavoriController::class, 'index']);
+    Route::post('/client/favoris/{id}',  [FavoriController::class, 'toggle']);
+});
+
+===== auth.php =====
+
+<?php
+
+use App\Http\Controllers\Auth\AuthenticatedSessionController;
+use App\Http\Controllers\Auth\ConfirmablePasswordController;
+use App\Http\Controllers\Auth\EmailVerificationNotificationController;
+use App\Http\Controllers\Auth\EmailVerificationPromptController;
+use App\Http\Controllers\Auth\NewPasswordController;
+use App\Http\Controllers\Auth\PasswordController;
+use App\Http\Controllers\Auth\PasswordResetLinkController;
+use App\Http\Controllers\Auth\RegisteredUserController;
+use App\Http\Controllers\Auth\VerifyEmailController;
+use Illuminate\Support\Facades\Route;
+
+Route::middleware('guest')->group(function () {
+    Route::get('register', [RegisteredUserController::class, 'create'])
+        ->name('register');
+
+    Route::post('register', [RegisteredUserController::class, 'store']);
+
+    Route::get('login', [AuthenticatedSessionController::class, 'create'])
+        ->name('login');
+
+    Route::post('login', [AuthenticatedSessionController::class, 'store']);
+
+    Route::get('forgot-password', [PasswordResetLinkController::class, 'create'])
+        ->name('password.request');
+
+    Route::post('forgot-password', [PasswordResetLinkController::class, 'store'])
+        ->name('password.email');
+
+    Route::get('reset-password/{token}', [NewPasswordController::class, 'create'])
+        ->name('password.reset');
+
+    Route::post('reset-password', [NewPasswordController::class, 'store'])
+        ->name('password.store');
+});
+
+Route::middleware('auth')->group(function () {
+    Route::get('verify-email', EmailVerificationPromptController::class)
+        ->name('verification.notice');
+
+    Route::get('verify-email/{id}/{hash}', VerifyEmailController::class)
+        ->middleware(['signed', 'throttle:6,1'])
+        ->name('verification.verify');
+
+    Route::post('email/verification-notification', [EmailVerificationNotificationController::class, 'store'])
+        ->middleware('throttle:6,1')
+        ->name('verification.send');
+
+    Route::get('confirm-password', [ConfirmablePasswordController::class, 'show'])
+        ->name('password.confirm');
+
+    Route::post('confirm-password', [ConfirmablePasswordController::class, 'store']);
+
+    Route::put('password', [PasswordController::class, 'update'])->name('password.update');
+
+    Route::post('logout', [AuthenticatedSessionController::class, 'destroy'])
+        ->name('logout');
+});
+
+===== console.php =====
+
+<?php
+
+use Illuminate\Foundation\Inspiring;
+use Illuminate\Support\Facades\Artisan;
+
+Artisan::command('inspire', function () {
+    $this->comment(Inspiring::quote());
+})->purpose('Display an inspiring quote');
+
+===== web.php =====
+
+<?php
+
+use App\Http\Controllers\Agent\BienController as AgentBienController;
+use App\Http\Controllers\Agent\DashboardController as AgentDashboard;
+use App\Http\Controllers\Agent\PaiementController;
+use App\Http\Controllers\Agent\VisiteController as AgentVisiteController;
+use App\Http\Controllers\Client\DashboardController as ClientDashboard;
+use App\Http\Controllers\Client\FavoriController;
+use App\Http\Controllers\Client\VisiteController as ClientVisiteController;
+use App\Http\Controllers\Proprietaire\BienController as ProprietaireBienController;
+use App\Http\Controllers\Proprietaire\DashboardController as ProprietaireDashboard;
+use App\Http\Controllers\Public\BienController as PublicBienController;
+use App\Http\Controllers\Public\HomeController;
+use Illuminate\Support\Facades\Route;
+use App\Http\Controllers\ChatbotController;
+
+// â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•
+//  ROUTES PUBLIQUES
+// â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•
+Route::get('/', [HomeController::class, 'index'])->name('home');
+Route::get('/biens', [PublicBienController::class, 'index'])->name('biens.index');
+Route::get('/biens/{bien}', [PublicBienController::class, 'show'])->name('biens.show');
+
+// Pages statiques
+Route::get('/a-propos', function () {
+    return view('public.about');
+})->name('about');
+
+Route::get('/contact', function () {
+    return view('public.contact');
+})->name('contact');
+
+// â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•
+//  ROUTES AUTH (Breeze)
+// â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•
+require __DIR__.'/auth.php';
+
+// â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•
+//  REDIRECTION APRÃˆS CONNEXION
+// â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•
+Route::get('/dashboard', function () {
+    return match(auth()->user()->role) {
+        'agent'        => redirect()->route('agent.dashboard'),
+        'proprietaire' => redirect()->route('proprietaire.dashboard'),
+        default        => redirect()->route('client.dashboard'),
+    };
+})->middleware('auth')->name('dashboard');
+
+// â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•
+//  ESPACE CLIENT
+// â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•
+Route::prefix('client')->name('client.')->middleware(['auth', 'role:client'])->group(function () {
+    Route::get('/dashboard', [ClientDashboard::class, 'index'])->name('dashboard');
+
+    Route::get('/visites', [ClientVisiteController::class, 'index'])->name('visites.index');
+    Route::post('/visites', [ClientVisiteController::class, 'store'])->name('visites.store');
+    Route::delete('/visites/{visite}', [ClientVisiteController::class, 'destroy'])->name('visites.destroy');
+
+    Route::post('/favoris/{bien}', [FavoriController::class, 'toggle'])->name('favoris.toggle');
+    Route::get('/favoris', [FavoriController::class, 'index'])->name('favoris.index');
+});
+
+// â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•
+//  ESPACE PROPRIÃ‰TAIRE
+// â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•
+Route::prefix('proprietaire')->name('proprietaire.')->middleware(['auth', 'role:proprietaire'])->group(function () {
+    Route::get('/dashboard', [ProprietaireDashboard::class, 'index'])->name('dashboard');
+    Route::resource('biens', ProprietaireBienController::class);
+});
+
+// â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•
+//  ESPACE AGENT
+// â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•
+Route::prefix('agent')->name('agent.')->middleware(['auth', 'role:agent'])->group(function () {
+    Route::get('/dashboard', [AgentDashboard::class, 'index'])->name('dashboard');
+
+    Route::resource('biens', AgentBienController::class);
+    Route::post('/biens/{bien}/valider', [AgentBienController::class, 'valider'])->name('biens.valider');
+
+    Route::resource('visites', AgentVisiteController::class);
+    Route::post('/visites/{visite}/confirmer', [AgentVisiteController::class, 'confirmer'])->name('visites.confirmer');
+    Route::post('/visites/{visite}/finaliser', [AgentVisiteController::class, 'finaliser'])->name('visites.finaliser');
+    Route::post('/visites/{visite}/annuler', [AgentVisiteController::class, 'annuler'])->name('visites.annuler');
+
+    Route::get('/visites/{visite}/bon-visite', [AgentVisiteController::class, 'bonVisite'])->name('visites.bon-visite');
+    Route::get('/transactions/{transaction}/contrat', [AgentVisiteController::class, 'contrat'])->name('transactions.contrat');
+    Route::get('/paiements/{paiement}/quittance', [PaiementController::class, 'quittance'])->name('paiements.quittance');
+
+    Route::resource('paiements', PaiementController::class);
+    Route::post('/paiements/{paiement}/valider', [PaiementController::class, 'valider'])->name('paiements.valider');
+});
+
+Route::post('/chatbot', [ChatbotController::class, 'chat']);
+
+===== 0001_01_01_000000_create_users_table.php =====
+
+<?php
+
+use Illuminate\Database\Migrations\Migration;
+use Illuminate\Database\Schema\Blueprint;
+use Illuminate\Support\Facades\Schema;
+
+return new class extends Migration
+{
+    public function up(): void
+    {
+        Schema::create('users', function (Blueprint $table) {
+            $table->id();
+            $table->string('nom');
+            $table->string('prenom');
+            $table->string('email')->unique();
+            $table->string('telephone')->nullable();
+            $table->enum('role', ['client', 'proprietaire', 'agent'])->default('client');
+            $table->string('avatar')->nullable();
+            $table->timestamp('email_verified_at')->nullable();
+            $table->string('password');
+            $table->rememberToken();
+            $table->timestamps();
+            $table->softDeletes();
+        });
+    }
+
+    public function down(): void
+    {
+        Schema::dropIfExists('users');
+    }
+};
+
+===== 0001_01_01_000001_create_cache_table.php =====
+
+<?php
+
+use Illuminate\Database\Migrations\Migration;
+use Illuminate\Database\Schema\Blueprint;
+use Illuminate\Support\Facades\Schema;
+
+return new class extends Migration
+{
+    /**
+     * Run the migrations.
+     */
+    public function up(): void
+    {
+        Schema::create('cache', function (Blueprint $table) {
+            $table->string('key')->primary();
+            $table->mediumText('value');
+            $table->integer('expiration')->index();
+        });
+
+        Schema::create('cache_locks', function (Blueprint $table) {
+            $table->string('key')->primary();
+            $table->string('owner');
+            $table->integer('expiration')->index();
+        });
+    }
+
+    /**
+     * Reverse the migrations.
+     */
+    public function down(): void
+    {
+        Schema::dropIfExists('cache');
+        Schema::dropIfExists('cache_locks');
+    }
+};
+
+===== 0001_01_01_000002_create_jobs_table.php =====
+
+<?php
+
+use Illuminate\Database\Migrations\Migration;
+use Illuminate\Database\Schema\Blueprint;
+use Illuminate\Support\Facades\Schema;
+
+return new class extends Migration
+{
+    /**
+     * Run the migrations.
+     */
+    public function up(): void
+    {
+        Schema::create('jobs', function (Blueprint $table) {
+            $table->id();
+            $table->string('queue')->index();
+            $table->longText('payload');
+            $table->unsignedTinyInteger('attempts');
+            $table->unsignedInteger('reserved_at')->nullable();
+            $table->unsignedInteger('available_at');
+            $table->unsignedInteger('created_at');
+        });
+
+        Schema::create('job_batches', function (Blueprint $table) {
+            $table->string('id')->primary();
+            $table->string('name');
+            $table->integer('total_jobs');
+            $table->integer('pending_jobs');
+            $table->integer('failed_jobs');
+            $table->longText('failed_job_ids');
+            $table->mediumText('options')->nullable();
+            $table->integer('cancelled_at')->nullable();
+            $table->integer('created_at');
+            $table->integer('finished_at')->nullable();
+        });
+
+        Schema::create('failed_jobs', function (Blueprint $table) {
+            $table->id();
+            $table->string('uuid')->unique();
+            $table->text('connection');
+            $table->text('queue');
+            $table->longText('payload');
+            $table->longText('exception');
+            $table->timestamp('failed_at')->useCurrent();
+        });
+    }
+
+    /**
+     * Reverse the migrations.
+     */
+    public function down(): void
+    {
+        Schema::dropIfExists('jobs');
+        Schema::dropIfExists('job_batches');
+        Schema::dropIfExists('failed_jobs');
+    }
+};
+
+===== 2026_05_12_132614_create_permission_tables.php =====
+
+<?php
+
+use Illuminate\Database\Migrations\Migration;
+use Illuminate\Database\Schema\Blueprint;
+use Illuminate\Support\Facades\Schema;
+
+return new class extends Migration
+{
+    /**
+     * Run the migrations.
+     */
+    public function up(): void
+    {
+        $teams = config('permission.teams');
+        $tableNames = config('permission.table_names');
+        $columnNames = config('permission.column_names');
+        $pivotRole = $columnNames['role_pivot_key'] ?? 'role_id';
+        $pivotPermission = $columnNames['permission_pivot_key'] ?? 'permission_id';
+
+        throw_if(empty($tableNames), Exception::class, 'Error: config/permission.php not loaded. Run [php artisan config:clear] and try again.');
+        throw_if($teams && empty($columnNames['team_foreign_key'] ?? null), Exception::class, 'Error: team_foreign_key on config/permission.php not loaded. Run [php artisan config:clear] and try again.');
+
+        Schema::create($tableNames['permissions'], static function (Blueprint $table) {
+            // $table->engine('InnoDB');
+            $table->bigIncrements('id'); // permission id
+            $table->string('name');       // For MyISAM use string('name', 225); // (or 166 for InnoDB with Redundant/Compact row format)
+            $table->string('guard_name'); // For MyISAM use string('guard_name', 25);
+            $table->timestamps();
+
+            $table->unique(['name', 'guard_name']);
+        });
+
+        Schema::create($tableNames['roles'], static function (Blueprint $table) use ($teams, $columnNames) {
+            // $table->engine('InnoDB');
+            $table->bigIncrements('id'); // role id
+            if ($teams || config('permission.testing')) { // permission.testing is a fix for sqlite testing
+                $table->unsignedBigInteger($columnNames['team_foreign_key'])->nullable();
+                $table->index($columnNames['team_foreign_key'], 'roles_team_foreign_key_index');
+            }
+            $table->string('name');       // For MyISAM use string('name', 225); // (or 166 for InnoDB with Redundant/Compact row format)
+            $table->string('guard_name'); // For MyISAM use string('guard_name', 25);
+            $table->timestamps();
+            if ($teams || config('permission.testing')) {
+                $table->unique([$columnNames['team_foreign_key'], 'name', 'guard_name']);
+            } else {
+                $table->unique(['name', 'guard_name']);
+            }
+        });
+
+        Schema::create($tableNames['model_has_permissions'], static function (Blueprint $table) use ($tableNames, $columnNames, $pivotPermission, $teams) {
+            $table->unsignedBigInteger($pivotPermission);
+
+            $table->string('model_type');
+            $table->unsignedBigInteger($columnNames['model_morph_key']);
+            $table->index([$columnNames['model_morph_key'], 'model_type'], 'model_has_permissions_model_id_model_type_index');
+
+            $table->foreign($pivotPermission)
+                ->references('id') // permission id
+                ->on($tableNames['permissions'])
+                ->onDelete('cascade');
+            if ($teams) {
+                $table->unsignedBigInteger($columnNames['team_foreign_key']);
+                $table->index($columnNames['team_foreign_key'], 'model_has_permissions_team_foreign_key_index');
+
+                $table->primary([$columnNames['team_foreign_key'], $pivotPermission, $columnNames['model_morph_key'], 'model_type'],
+                    'model_has_permissions_permission_model_type_primary');
+            } else {
+                $table->primary([$pivotPermission, $columnNames['model_morph_key'], 'model_type'],
+                    'model_has_permissions_permission_model_type_primary');
+            }
+
+        });
+
+        Schema::create($tableNames['model_has_roles'], static function (Blueprint $table) use ($tableNames, $columnNames, $pivotRole, $teams) {
+            $table->unsignedBigInteger($pivotRole);
+
+            $table->string('model_type');
+            $table->unsignedBigInteger($columnNames['model_morph_key']);
+            $table->index([$columnNames['model_morph_key'], 'model_type'], 'model_has_roles_model_id_model_type_index');
+
+            $table->foreign($pivotRole)
+                ->references('id') // role id
+                ->on($tableNames['roles'])
+                ->onDelete('cascade');
+            if ($teams) {
+                $table->unsignedBigInteger($columnNames['team_foreign_key']);
+                $table->index($columnNames['team_foreign_key'], 'model_has_roles_team_foreign_key_index');
+
+                $table->primary([$columnNames['team_foreign_key'], $pivotRole, $columnNames['model_morph_key'], 'model_type'],
+                    'model_has_roles_role_model_type_primary');
+            } else {
+                $table->primary([$pivotRole, $columnNames['model_morph_key'], 'model_type'],
+                    'model_has_roles_role_model_type_primary');
+            }
+        });
+
+        Schema::create($tableNames['role_has_permissions'], static function (Blueprint $table) use ($tableNames, $pivotRole, $pivotPermission) {
+            $table->unsignedBigInteger($pivotPermission);
+            $table->unsignedBigInteger($pivotRole);
+
+            $table->foreign($pivotPermission)
+                ->references('id') // permission id
+                ->on($tableNames['permissions'])
+                ->onDelete('cascade');
+
+            $table->foreign($pivotRole)
+                ->references('id') // role id
+                ->on($tableNames['roles'])
+                ->onDelete('cascade');
+
+            $table->primary([$pivotPermission, $pivotRole], 'role_has_permissions_permission_id_role_id_primary');
+        });
+
+        app('cache')
+            ->store(config('permission.cache.store') != 'default' ? config('permission.cache.store') : null)
+            ->forget(config('permission.cache.key'));
+    }
+
+    /**
+     * Reverse the migrations.
+     */
+    public function down(): void
+    {
+        $tableNames = config('permission.table_names');
+
+        throw_if(empty($tableNames), Exception::class, 'Error: config/permission.php not found and defaults could not be merged. Please publish the package configuration before proceeding, or drop the tables manually.');
+
+        Schema::drop($tableNames['role_has_permissions']);
+        Schema::drop($tableNames['model_has_roles']);
+        Schema::drop($tableNames['model_has_permissions']);
+        Schema::drop($tableNames['roles']);
+        Schema::drop($tableNames['permissions']);
+    }
+};
+
+===== 2026_05_12_133510_create_biens_table.php =====
+
+<?php
+
+use Illuminate\Database\Migrations\Migration;
+use Illuminate\Database\Schema\Blueprint;
+use Illuminate\Support\Facades\Schema;
+
+return new class extends Migration
+{
+    public function up(): void
+    {
+        Schema::create('biens', function (Blueprint $table) {
+            $table->id();
+            $table->foreignId('user_id')->constrained()->onDelete('cascade'); // propriÃ©taire
+            $table->string('reference')->unique();
+            $table->string('nom');
+            $table->enum('type', ['appartement', 'villa', 'terrain', 'commerce', 'bureau', 'autre']);
+            $table->enum('operation', ['location', 'vente']);
+            $table->decimal('prix', 15, 2);
+            $table->text('description')->nullable();
+            $table->string('ville');
+            $table->string('quartier')->nullable();
+            $table->string('adresse')->nullable();
+            $table->decimal('surface', 10, 2)->nullable();
+            $table->integer('chambres')->nullable();
+            $table->integer('salles_bain')->nullable();
+            $table->integer('etage')->nullable();
+            $table->boolean('parking')->default(false);
+            $table->boolean('climatisation')->default(false);
+            $table->boolean('meuble')->default(false);
+            $table->enum('statut', ['libre', 'occupe', 'sous_compromis', 'vendu_loue'])->default('libre');
+            $table->boolean('valide')->default(false); // validÃ© par l'agent
+            $table->boolean('actif')->default(true);
+            $table->integer('nb_vues')->default(0);
+            $table->timestamps();
+            $table->softDeletes();
+        });
+    }
+
+    public function down(): void
+    {
+        Schema::dropIfExists('biens');
+    }
+};
+
+===== 2026_05_12_133521_create_image_biens_table.php =====
+
+<?php
+
+use Illuminate\Database\Migrations\Migration;
+use Illuminate\Database\Schema\Blueprint;
+use Illuminate\Support\Facades\Schema;
+
+return new class extends Migration
+{
+    public function up(): void
+    {
+        Schema::create('images_biens', function (Blueprint $table) {
+            $table->id();
+            $table->foreignId('bien_id')->constrained()->onDelete('cascade');
+            $table->string('chemin'); // storage path
+            $table->boolean('principale')->default(false);
+            $table->integer('ordre')->default(0);
+            $table->timestamps();
+        });
+    }
+
+    public function down(): void
+    {
+        Schema::dropIfExists('images_biens');
+    }
+};
+
+===== 2026_05_12_133531_create_visites_table.php =====
+
+<?php
+
+use Illuminate\Database\Migrations\Migration;
+use Illuminate\Database\Schema\Blueprint;
+use Illuminate\Support\Facades\Schema;
+
+return new class extends Migration
+{
+    public function up(): void
+    {
+        Schema::create('visites', function (Blueprint $table) {
+            $table->id();
+            $table->foreignId('bien_id')->constrained()->onDelete('cascade');
+            $table->foreignId('client_id')->constrained('users')->onDelete('cascade');
+            $table->foreignId('agent_id')->nullable()->constrained('users')->nullOnDelete();
+            $table->datetime('date_souhaitee');
+            $table->datetime('date_confirmee')->nullable();
+            $table->enum('statut', ['en_attente', 'confirmee', 'dossier_en_cours', 'finalisee', 'annulee'])->default('en_attente');
+            $table->text('message')->nullable(); // message du client
+            $table->text('notes_agent')->nullable();
+            $table->string('bon_visite_pdf')->nullable();
+            $table->timestamps();
+            $table->softDeletes();
+        });
+    }
+
+    public function down(): void
+    {
+        Schema::dropIfExists('visites');
+    }
+};
+
+===== 2026_05_12_133539_create_transactions_table.php =====
+
+<?php
+
+use Illuminate\Database\Migrations\Migration;
+use Illuminate\Database\Schema\Blueprint;
+use Illuminate\Support\Facades\Schema;
+
+return new class extends Migration
+{
+    public function up(): void
+    {
+        Schema::create('transactions', function (Blueprint $table) {
+            $table->id();
+            $table->foreignId('visite_id')->constrained()->onDelete('cascade');
+            $table->foreignId('bien_id')->constrained()->onDelete('cascade');
+            $table->foreignId('client_id')->constrained('users')->onDelete('cascade');
+            $table->foreignId('agent_id')->nullable()->constrained('users')->nullOnDelete();
+            $table->enum('type', ['location', 'vente']);
+            $table->decimal('montant', 15, 2);
+            $table->decimal('commission', 15, 2)->default(0);
+            $table->date('date_transaction');
+            $table->enum('statut', ['en_cours', 'finalisee', 'annulee'])->default('en_cours');
+            $table->string('contrat_pdf')->nullable();
+            $table->string('attestation_pdf')->nullable();
+            $table->text('notes')->nullable();
+            $table->timestamps();
+        });
+    }
+
+    public function down(): void
+    {
+        Schema::dropIfExists('transactions');
+    }
+};
+
+===== 2026_05_12_133549_create_paiements_table.php =====
+
+<?php
+
+use Illuminate\Database\Migrations\Migration;
+use Illuminate\Database\Schema\Blueprint;
+use Illuminate\Support\Facades\Schema;
+
+return new class extends Migration
+{
+    public function up(): void
+    {
+        Schema::create('paiements', function (Blueprint $table) {
+            $table->id();
+            $table->foreignId('client_id')->constrained('users')->onDelete('cascade');
+            $table->foreignId('bien_id')->constrained()->onDelete('cascade');
+            $table->foreignId('visite_id')->nullable()->constrained()->nullOnDelete();
+            $table->foreignId('transaction_id')->nullable()->constrained()->nullOnDelete();
+            $table->foreignId('agent_id')->nullable()->constrained('users')->nullOnDelete();
+            $table->string('reference')->unique();
+            $table->enum('type_frais', ['frais_visite', 'frais_dossier', 'commission', 'loyer', 'acompte']);
+            $table->decimal('montant', 15, 2);
+            $table->enum('mode_paiement', ['especes', 'virement', 'orange_money', 'wave', 'cheque'])->default('especes');
+            $table->enum('statut', ['en_attente', 'valide', 'annule'])->default('en_attente');
+            $table->date('date_paiement');
+            $table->string('quittance_pdf')->nullable();
+            $table->text('notes')->nullable();
+            $table->timestamps();
+        });
+    }
+
+    public function down(): void
+    {
+        Schema::dropIfExists('paiements');
+    }
+};
+
+===== 2026_05_12_133559_create_favoris_table.php =====
+
+<?php
+
+use Illuminate\Database\Migrations\Migration;
+use Illuminate\Database\Schema\Blueprint;
+use Illuminate\Support\Facades\Schema;
+
+return new class extends Migration
+{
+    public function up(): void
+    {
+        Schema::create('favoris', function (Blueprint $table) {
+            $table->id();
+            $table->foreignId('user_id')->constrained()->onDelete('cascade');
+            $table->foreignId('bien_id')->constrained()->onDelete('cascade');
+            $table->timestamps();
+            $table->unique(['user_id', 'bien_id']);
+        });
+    }
+
+    public function down(): void
+    {
+        Schema::dropIfExists('favoris');
+    }
+};
+
+===== 2026_05_13_110959_create_personal_access_tokens_table.php =====
+
+<?php
+
+use Illuminate\Database\Migrations\Migration;
+use Illuminate\Database\Schema\Blueprint;
+use Illuminate\Support\Facades\Schema;
+
+return new class extends Migration
+{
+    /**
+     * Run the migrations.
+     */
+    public function up(): void
+    {
+        Schema::create('personal_access_tokens', function (Blueprint $table) {
+            $table->id();
+            $table->morphs('tokenable');
+            $table->text('name');
+            $table->string('token', 64)->unique();
+            $table->text('abilities')->nullable();
+            $table->timestamp('last_used_at')->nullable();
+            $table->timestamp('expires_at')->nullable()->index();
+            $table->timestamps();
+        });
+    }
+
+    /**
+     * Reverse the migrations.
+     */
+    public function down(): void
+    {
+        Schema::dropIfExists('personal_access_tokens');
+    }
+};

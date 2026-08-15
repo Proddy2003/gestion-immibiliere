@@ -1,0 +1,632 @@
+@import 'tailwindcss';
+
+/* ═══════════════════════════════════════════════
+   JappoImmo — Styles globaux
+   resources/css/app.css
+═══════════════════════════════════════════════ */
+
+/* ── Variables CSS ── */
+:root {
+    --isi-blue:        #185FA5;
+    --isi-blue-light:  #E6F1FB;
+    --isi-blue-dark:   #0C447C;
+    --isi-green:       #1D9E75;
+    --isi-green-light: #E1F5EE;
+    --isi-green-dark:  #0F6E56;
+    --isi-amber:       #BA7517;
+    --isi-amber-light: #FAEEDA;
+    --isi-red:         #A32D2D;
+    --isi-red-light:   #FCEBEB;
+    --isi-purple:      #534AB7;
+    --isi-purple-light:#EEEDFE;
+}
+
+/* ── Reset & Base ── */
+* {
+    box-sizing: border-box;
+}
+
+body {
+    font-family: 'Plus Jakarta Sans', sans-serif;
+    background-color: #f8f9fb;
+    color: #1a1a2e;
+    min-height: 100vh;
+}
+
+/* ── Scrollbar ── */
+::-webkit-scrollbar {
+    width: 6px;
+    height: 6px;
+}
+::-webkit-scrollbar-track {
+    background: #f1f1f1;
+}
+::-webkit-scrollbar-thumb {
+    background: #c1c1c1;
+    border-radius: 3px;
+}
+::-webkit-scrollbar-thumb:hover {
+    background: #185FA5;
+}
+
+/* ══════════════════════════════════════════
+   NAVBAR
+══════════════════════════════════════════ */
+.navbar {
+    box-shadow: 0 1px 3px rgba(0,0,0,.08);
+    z-index: 1030;
+}
+
+.navbar-brand {
+    font-size: 1.25rem;
+    font-weight: 700;
+    color: var(--isi-blue) !important;
+    letter-spacing: -.3px;
+}
+
+.navbar-brand span {
+    color: var(--isi-green);
+}
+
+/* ══════════════════════════════════════════
+   SIDEBAR
+══════════════════════════════════════════ */
+.sidebar {
+    width: 220px;
+    flex-shrink: 0;
+    background: #ffffff;
+    border-right: 1px solid #e9ecef;
+    min-height: calc(100vh - 60px);
+    position: sticky;
+    top: 60px;
+    height: calc(100vh - 60px);
+    overflow-y: auto;
+}
+
+.sidebar .nav-label {
+    font-size: .68rem;
+    text-transform: uppercase;
+    letter-spacing: .08em;
+    color: #adb5bd;
+    padding: .85rem 1.25rem .3rem;
+    font-weight: 600;
+}
+
+.sidebar .nav-link {
+    color: #6c757d;
+    padding: .6rem 1rem;
+    border-radius: .5rem;
+    margin: 1px 8px;
+    font-size: .855rem;
+    display: flex;
+    align-items: center;
+    gap: .55rem;
+    transition: all .15s ease;
+    font-weight: 400;
+    text-decoration: none;
+}
+
+.sidebar .nav-link i {
+    font-size: 1rem;
+    width: 18px;
+    text-align: center;
+    flex-shrink: 0;
+}
+
+.sidebar .nav-link:hover {
+    background: var(--isi-blue-light);
+    color: var(--isi-blue);
+    font-weight: 500;
+}
+
+.sidebar .nav-link.active {
+    background: var(--isi-blue-light);
+    color: var(--isi-blue);
+    font-weight: 600;
+    border-right: 3px solid var(--isi-blue);
+}
+
+/* ══════════════════════════════════════════
+   CARDS
+══════════════════════════════════════════ */
+.card {
+    border: 1px solid #e9ecef;
+    border-radius: .75rem;
+    background: #ffffff;
+}
+
+.card-metric {
+    background: #f8f9fb;
+    border: none !important;
+    border-radius: .75rem;
+    transition: transform .2s;
+}
+
+.card-metric:hover {
+    transform: translateY(-2px);
+}
+
+/* ══════════════════════════════════════════
+   BADGES STATUTS
+══════════════════════════════════════════ */
+.badge-libre {
+    background: #EAF3DE;
+    color: #3B6D11;
+    font-weight: 500;
+    padding: .3rem .7rem;
+    border-radius: .4rem;
+    font-size: .72rem;
+    display: inline-block;
+}
+
+.badge-occupe {
+    background: #FAEEDA;
+    color: #854F0B;
+    font-weight: 500;
+    padding: .3rem .7rem;
+    border-radius: .4rem;
+    font-size: .72rem;
+    display: inline-block;
+}
+
+.badge-compromis {
+    background: var(--isi-blue-light);
+    color: var(--isi-blue);
+    font-weight: 500;
+    padding: .3rem .7rem;
+    border-radius: .4rem;
+    font-size: .72rem;
+    display: inline-block;
+}
+
+.badge-vendu {
+    background: #e9ecef;
+    color: #6c757d;
+    font-weight: 500;
+    padding: .3rem .7rem;
+    border-radius: .4rem;
+    font-size: .72rem;
+    display: inline-block;
+}
+
+.badge-attente {
+    background: var(--isi-amber-light);
+    color: #854F0B;
+    font-weight: 500;
+    padding: .3rem .7rem;
+    border-radius: .4rem;
+    font-size: .72rem;
+    display: inline-block;
+}
+
+.badge-confirmee {
+    background: var(--isi-blue-light);
+    color: var(--isi-blue);
+    font-weight: 500;
+    padding: .3rem .7rem;
+    border-radius: .4rem;
+    font-size: .72rem;
+    display: inline-block;
+}
+
+.badge-dossier {
+    background: var(--isi-purple-light);
+    color: var(--isi-purple);
+    font-weight: 500;
+    padding: .3rem .7rem;
+    border-radius: .4rem;
+    font-size: .72rem;
+    display: inline-block;
+}
+
+.badge-finalisee {
+    background: #EAF3DE;
+    color: #3B6D11;
+    font-weight: 500;
+    padding: .3rem .7rem;
+    border-radius: .4rem;
+    font-size: .72rem;
+    display: inline-block;
+}
+
+.badge-annulee {
+    background: var(--isi-red-light);
+    color: var(--isi-red);
+    font-weight: 500;
+    padding: .3rem .7rem;
+    border-radius: .4rem;
+    font-size: .72rem;
+    display: inline-block;
+}
+
+/* ══════════════════════════════════════════
+   BOUTONS
+══════════════════════════════════════════ */
+.btn-isi-primary {
+    background: var(--isi-blue);
+    color: #ffffff;
+    border: none;
+    transition: background .2s, transform .1s;
+}
+
+.btn-isi-primary:hover {
+    background: var(--isi-blue-dark);
+    color: #ffffff;
+    transform: translateY(-1px);
+}
+
+.btn-isi-primary:active {
+    transform: translateY(0);
+}
+
+.btn-isi-green {
+    background: var(--isi-green);
+    color: #ffffff;
+    border: none;
+    transition: background .2s, transform .1s;
+}
+
+.btn-isi-green:hover {
+    background: var(--isi-green-dark);
+    color: #ffffff;
+    transform: translateY(-1px);
+}
+
+/* ══════════════════════════════════════════
+   BIEN CARDS (page publique)
+══════════════════════════════════════════ */
+.bien-card {
+    transition: transform .2s ease, box-shadow .2s ease;
+    border-radius: .75rem;
+    overflow: hidden;
+}
+
+.bien-card:hover {
+    transform: translateY(-5px);
+    box-shadow: 0 10px 30px rgba(0,0,0,.12) !important;
+}
+
+.bien-card .card-img-top {
+    height: 180px;
+    object-fit: cover;
+}
+
+/* ══════════════════════════════════════════
+   HERO SECTION
+══════════════════════════════════════════ */
+.hero-section {
+    background: linear-gradient(135deg, #E6F1FB 0%, #E1F5EE 100%);
+    padding: 4rem 0 3rem;
+}
+
+.search-box {
+    background: #ffffff;
+    border-radius: 1rem;
+    padding: 1rem;
+    box-shadow: 0 4px 24px rgba(0,0,0,.08);
+}
+
+/* ══════════════════════════════════════════
+   CATEGORY CARDS
+══════════════════════════════════════════ */
+.category-card {
+    background: #ffffff;
+    border: 1px solid #e9ecef;
+    border-radius: .75rem;
+    padding: 1.25rem;
+    text-align: center;
+    cursor: pointer;
+    transition: all .2s ease;
+    text-decoration: none;
+    color: inherit;
+    display: block;
+}
+
+.category-card:hover {
+    border-color: var(--isi-blue);
+    background: var(--isi-blue-light);
+    transform: translateY(-3px);
+    color: inherit;
+    text-decoration: none;
+}
+
+.category-card .cat-icon {
+    font-size: 1.75rem;
+    color: var(--isi-blue);
+    display: block;
+    margin-bottom: .5rem;
+}
+
+/* ══════════════════════════════════════════
+   STATS BAR
+══════════════════════════════════════════ */
+.stat-item .stat-num {
+    font-size: 1.75rem;
+    font-weight: 700;
+    color: var(--isi-blue);
+    line-height: 1.2;
+}
+
+/* ══════════════════════════════════════════
+   KANBAN BOARD
+══════════════════════════════════════════ */
+.kanban-col {
+    background: #f8f9fb;
+    border-radius: .75rem;
+    min-height: 300px;
+    border: 1px solid #e9ecef;
+}
+
+.kanban-header {
+    font-size: .82rem;
+    font-weight: 600;
+    padding: .75rem 1rem;
+    border-radius: .75rem .75rem 0 0;
+}
+
+.kanban-body {
+    padding: .75rem;
+}
+
+.kanban-card {
+    background: #ffffff;
+    border: 1px solid #e9ecef;
+    border-radius: .6rem;
+    padding: .75rem;
+    margin-bottom: .6rem;
+    transition: all .15s ease;
+}
+
+.kanban-card:hover {
+    box-shadow: 0 3px 10px rgba(0,0,0,.1);
+    border-color: #dee2e6;
+}
+
+.kc-name  { font-size: .85rem; font-weight: 600; margin-bottom: .2rem; }
+.kc-bien  { font-size: .75rem; color: #6c757d; margin-bottom: .2rem; }
+.kc-date  { font-size: .72rem; color: #adb5bd; }
+
+/* ══════════════════════════════════════════
+   GALLERY (page détail bien)
+══════════════════════════════════════════ */
+.gallery-main {
+    height: 340px;
+    object-fit: cover;
+    border-radius: .75rem;
+    width: 100%;
+    cursor: pointer;
+}
+
+.gallery-thumb {
+    height: 70px;
+    object-fit: cover;
+    border-radius: .5rem;
+    cursor: pointer;
+    border: 2px solid transparent;
+    transition: .2s;
+}
+
+.gallery-thumb:hover,
+.gallery-thumb.active {
+    border-color: var(--isi-blue);
+}
+
+.gallery-placeholder {
+    height: 340px;
+    border-radius: .75rem;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+}
+
+/* ══════════════════════════════════════════
+   FEATURE ITEMS (caractéristiques bien)
+══════════════════════════════════════════ */
+.feature-item {
+    background: #f8f9fb;
+    border-radius: .5rem;
+    padding: .6rem .8rem;
+    text-align: center;
+    border: 1px solid #e9ecef;
+}
+
+.feature-item .fi-val {
+    font-size: 1rem;
+    font-weight: 600;
+    color: #1a1a2e;
+}
+
+.feature-item .fi-lbl {
+    font-size: .7rem;
+    color: #6c757d;
+    margin-top: .15rem;
+}
+
+/* ══════════════════════════════════════════
+   FILTER CARD (liste biens)
+══════════════════════════════════════════ */
+.filter-card {
+    background: #ffffff;
+    border: 1px solid #e9ecef;
+    border-radius: .75rem;
+    padding: 1.25rem;
+}
+
+.sort-bar {
+    background: #ffffff;
+    border: 1px solid #e9ecef;
+    border-radius: .5rem;
+    padding: .5rem 1rem;
+}
+
+/* ══════════════════════════════════════════
+   BIEN GRID
+══════════════════════════════════════════ */
+.bien-grid {
+    display: grid;
+    grid-template-columns: repeat(auto-fill, minmax(270px, 1fr));
+    gap: 1rem;
+}
+
+/* ══════════════════════════════════════════
+   FORMS
+══════════════════════════════════════════ */
+.form-control:focus,
+.form-select:focus {
+    border-color: var(--isi-blue);
+    box-shadow: 0 0 0 .2rem rgba(24, 95, 165, .15);
+}
+
+.form-check-input:checked {
+    background-color: var(--isi-blue);
+    border-color: var(--isi-blue);
+}
+
+/* ══════════════════════════════════════════
+   UPLOAD ZONE
+══════════════════════════════════════════ */
+.upload-zone {
+    border: 2px dashed #dee2e6;
+    border-radius: .75rem;
+    padding: 2rem;
+    text-align: center;
+    cursor: pointer;
+    background: #f8f9fb;
+    transition: all .2s;
+}
+
+.upload-zone:hover {
+    border-color: var(--isi-blue);
+    background: var(--isi-blue-light);
+}
+
+/* ══════════════════════════════════════════
+   PAGINATION
+══════════════════════════════════════════ */
+.pagination .page-link {
+    color: var(--isi-blue);
+    border-radius: .4rem;
+    margin: 0 2px;
+    border: 1px solid #e9ecef;
+}
+
+.pagination .page-link:hover {
+    background: var(--isi-blue-light);
+    color: var(--isi-blue);
+    border-color: var(--isi-blue);
+}
+
+.pagination .page-item.active .page-link {
+    background: var(--isi-blue);
+    border-color: var(--isi-blue);
+    color: #fff;
+}
+
+/* ══════════════════════════════════════════
+   TABLES
+══════════════════════════════════════════ */
+.table th {
+    font-size: .78rem;
+    font-weight: 600;
+    color: #6c757d;
+    text-transform: uppercase;
+    letter-spacing: .04em;
+    border-bottom: 1px solid #e9ecef;
+}
+
+.table td {
+    vertical-align: middle;
+    border-color: #f1f3f5;
+}
+
+.table-hover tbody tr:hover {
+    background: #f8f9fb;
+}
+
+/* ══════════════════════════════════════════
+   ALERTS & MESSAGES
+══════════════════════════════════════════ */
+.alert {
+    border: none;
+    border-radius: .6rem;
+    font-size: .875rem;
+}
+
+.alert-success {
+    background: #EAF3DE;
+    color: #3B6D11;
+}
+
+.alert-danger {
+    background: var(--isi-red-light);
+    color: var(--isi-red);
+}
+
+.alert-warning {
+    background: var(--isi-amber-light);
+    color: #854F0B;
+}
+
+.alert-info {
+    background: var(--isi-blue-light);
+    color: var(--isi-blue);
+}
+
+/* ══════════════════════════════════════════
+   FOOTER
+══════════════════════════════════════════ */
+footer {
+    background: #ffffff;
+    border-top: 1px solid #e9ecef;
+}
+
+/* ══════════════════════════════════════════
+   RESPONSIVE
+══════════════════════════════════════════ */
+@media (max-width: 991px) {
+    .sidebar {
+        display: none;
+    }
+}
+
+@media (max-width: 768px) {
+    .hero-section {
+        padding: 2.5rem 0 2rem;
+    }
+
+    .hero-section h1 {
+        font-size: 1.75rem;
+    }
+
+    .stat-item .stat-num {
+        font-size: 1.4rem;
+    }
+
+    .bien-grid {
+        grid-template-columns: repeat(auto-fill, minmax(240px, 1fr));
+    }
+}
+
+/* ══════════════════════════════════════════
+   ANIMATIONS
+══════════════════════════════════════════ */
+@keyframes fadeIn {
+    from { opacity: 0; transform: translateY(10px); }
+    to   { opacity: 1; transform: translateY(0); }
+}
+
+.card, .kanban-card, .bien-card {
+    animation: fadeIn .3s ease forwards;
+}
+
+/* ══════════════════════════════════════════
+   UTILITAIRES
+══════════════════════════════════════════ */
+.text-isi-blue  { color: var(--isi-blue) !important; }
+.text-isi-green { color: var(--isi-green) !important; }
+.text-isi-amber { color: var(--isi-amber) !important; }
+.bg-isi-blue    { background: var(--isi-blue) !important; }
+.bg-isi-green   { background: var(--isi-green) !important; }
+.bg-isi-light   { background: var(--isi-blue-light) !important; }
+.rounded-isi    { border-radius: .75rem !important; }
+.shadow-isi     { box-shadow: 0 4px 16px rgba(0,0,0,.08) !important; }

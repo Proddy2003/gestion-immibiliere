@@ -1,0 +1,191 @@
+@extends('layouts.dashboard')
+@section('title', 'Gestion des visites')
+
+@section('content')
+    <div class="d-flex align-items-center justify-content-between mb-4">
+        <div>
+            <h1 class="fw-bold mb-1" style="font-size:1.4rem;letter-spacing:-.02em;color:#1f2937">
+                Gestion des visites
+            </h1>
+            <p class="text-muted mb-0" style="font-size:.875rem">
+                {{ $visites->total() }} visite{{ $visites->total() > 1 ? 's' : '' }} au total
+            </p>
+        </div>
+    </div>
+
+    {{-- Filtres --}}
+    <div class="p-3 rounded-3 mb-3" style="background:#fff;border:1.5px solid #e5e7eb;box-shadow:0 1px 4px rgba(0,0,0,.04)">
+        <form action="{{ route('agent.visites.index') }}" method="GET" class="row g-2 align-items-end">
+            <div class="col-md-3">
+                <select name="statut" class="form-select border-0 rounded-3" style="background:#f3f4f6;font-size:.855rem;height:38px"
+                        onchange="this.form.submit()">
+                    <option value="">Tous les statuts</option>
+                    <option value="en_attente"  {{ request('statut') === 'en_attente'  ? 'selected' : '' }}>En attente</option>
+                    <option value="confirmee"   {{ request('statut') === 'confirmee'   ? 'selected' : '' }}>Confirmée</option>
+                    <option value="annulee"     {{ request('statut') === 'annulee'     ? 'selected' : '' }}>Annulée</option>
+                    <option value="finalisee"   {{ request('statut') === 'finalisee'   ? 'selected' : '' }}>Finalisée</option>
+                </select>
+            </div>
+            <div class="col-md-3">
+                <input type="date" name="date" class="form-control border-0 rounded-3"
+                       style="background:#f3f4f6;font-size:.855rem;height:38px"
+                       value="{{ request('date') }}" onchange="this.form.submit()" />
+            </div>
+            @if(request()->anyFilled(['statut','date']))
+                <div class="col-md-2">
+                    <a href="{{ route('agent.visites.index') }}" class="btn rounded-3 fw-semibold w-100"
+                       style="background:#f3f4f6;color:#6b7280;border:none;height:38px;font-size:.855rem">
+                        <i class="bi bi-x-lg me-1"></i>Réinitialiser
+                    </a>
+                </div>
+            @endif
+        </form>
+    </div>
+
+    {{-- Kanban par statut --}}
+    <div class="row g-3 mb-4">
+        @foreach([
+            ['en_attente', 'En attente',  '#fef3dc', '#e08c1a', 'bi-hourglass-split',    $stats['en_attente']],
+            ['confirmee',  'Confirmées',  '#e0f7ef', '#17a876', 'bi-calendar-check-fill', $stats['confirmee']],
+            ['finalisee',  'Finalisées',  '#e8f2fd', '#1a6fc4', 'bi-check-circle-fill',   $stats['finalisee']],
+            ['annulee',    'Annulées',    '#fdecea', '#ef4444', 'bi-x-circle-fill',       $stats['annulee']],
+        ] as [$key,$label,$bg,$color,$icon,$count])
+            <div class="col-6 col-xl-3">
+                <div class="p-3 rounded-3 text-center" style="background:{{ $bg }};border:1.5px solid {{ $color }}22">
+                    <i class="bi {{ $icon }} mb-1" style="font-size:1.4rem;color:{{ $color }};display:block"></i>
+                    <div style="font-size:1.6rem;font-weight:800;color:{{ $color }};line-height:1">{{ $count }}</div>
+                    <div style="font-size:.78rem;font-weight:600;color:{{ $color }}">{{ $label }}</div>
+                </div>
+            </div>
+        @endforeach
+    </div>
+
+    {{-- Table --}}
+    <div class="rounded-3" style="background:#fff;border:1.5px solid #e5e7eb;overflow:hidden">
+        <div class="table-responsive">
+            <table class="table table-hover mb-0">
+                <thead>
+                <tr>
+                    <th>Client</th>
+                    <th>Bien</th>
+                    <th>Date souhaitée</th>
+                    <th>Statut</th>
+                    <th>Message</th>
+                    <th style="width:150px">Actions</th>
+                </tr>
+                </thead>
+                <tbody>
+                @forelse($visites as $visite)
+                    <tr>
+                        <td>
+                            <div class="d-flex align-items-center gap-2">
+                                <div class="rounded-circle d-flex align-items-center justify-content-center fw-bold text-white flex-shrink-0"
+                                     style="width:32px;height:32px;background:linear-gradient(135deg,#1a6fc4,#17a876);font-size:.7rem">
+                                    {{ strtoupper(substr($visite->client->prenom ?? 'X', 0, 1)) }}{{ strtoupper(substr($visite->client->nom ?? 'X', 0, 1)) }}
+                                </div>
+                                <div>
+                                    <div class="fw-semibold" style="font-size:.845rem;color:#1f2937">
+                                        {{ $visite->client->nom_complet ?? 'Client inconnu' }}
+                                    </div>
+                                    <div style="font-size:.72rem;color:#9ca3af">
+                                        {{ $visite->client->telephone ?? $visite->client->email ?? '' }}
+                                    </div>
+                                </div>
+                            </div>
+                        </td>
+                        <td>
+                            <div class="fw-semibold" style="font-size:.845rem;color:#1f2937">
+                                {{ Str::limit($visite->bien->nom ?? '-', 28) }}
+                            </div>
+                            <div style="font-size:.72rem;color:#9ca3af">
+                                <i class="bi bi-geo-alt me-1"></i>{{ $visite->bien->ville ?? '' }}
+                            </div>
+                        </td>
+                        <td>
+                            <div class="fw-semibold" style="font-size:.845rem;color:#374151">
+                                {{ \Carbon\Carbon::parse($visite->date_souhaitee)->format('d/m/Y') }}
+                            </div>
+                            <div style="font-size:.72rem;color:#9ca3af">
+                                {{ \Carbon\Carbon::parse($visite->date_souhaitee)->format('H:i') }}
+                            </div>
+                        </td>
+                        <td>
+                            @php
+                                $styles = [
+                                    'en_attente' => ['#fef3dc','#e08c1a','En attente'],
+                                    'confirmee'  => ['#e0f7ef','#17a876','Confirmée'],
+                                    'finalisee'  => ['#e8f2fd','#1a6fc4','Finalisée'],
+                                    'annulee'    => ['#fdecea','#ef4444','Annulée'],
+                                ];
+                                [$bg,$color,$label] = $styles[$visite->statut] ?? ['#f3f4f6','#6b7280',$visite->statut];
+                            @endphp
+                            <span class="badge rounded-pill"
+                                  style="background:{{ $bg }};color:{{ $color }};font-size:.72rem;font-weight:600;padding:.3rem .75rem">
+                            {{ $label }}
+                        </span>
+                        </td>
+                        <td style="font-size:.78rem;color:#6b7280;max-width:150px">
+                            {{ $visite->message ? Str::limit($visite->message, 40) : '—' }}
+                        </td>
+                        <td>
+                            <div class="d-flex gap-1 flex-wrap">
+                                @if($visite->statut === 'en_attente')
+                                    <form action="{{ route('agent.visites.confirmer', $visite) }}" method="POST" class="d-inline">
+                                        @csrf
+                                        <button type="submit" class="btn btn-sm rounded-2 px-2 py-1 fw-semibold"
+                                                style="background:#e0f7ef;color:#17a876;border:none;font-size:.75rem"
+                                                title="Confirmer">
+                                            <i class="bi bi-check-lg me-1"></i>Confirmer
+                                        </button>
+                                    </form>
+                                    <form action="{{ route('agent.visites.annuler', $visite) }}" method="POST" class="d-inline"
+                                          onsubmit="return confirm('Annuler cette visite ?')">
+                                        @csrf
+                                        <button type="submit" class="btn btn-sm rounded-2 px-2 py-1 fw-semibold"
+                                                style="background:#fdecea;color:#ef4444;border:none;font-size:.75rem"
+                                                title="Annuler">
+                                            <i class="bi bi-x-lg me-1"></i>Annuler
+                                        </button>
+                                    </form>
+                                @elseif($visite->statut === 'confirmee')
+                                    <form action="{{ route('agent.visites.finaliser', $visite) }}" method="POST" class="d-inline">
+                                        @csrf
+                                        <button type="submit" class="btn btn-sm rounded-2 px-2 py-1 fw-semibold"
+                                                style="background:#e8f2fd;color:#1a6fc4;border:none;font-size:.75rem"
+                                                title="Finaliser">
+                                            <i class="bi bi-flag-fill me-1"></i>Finaliser
+                                        </button>
+                                    </form>
+                                    <form action="{{ route('agent.visites.annuler', $visite) }}" method="POST" class="d-inline"
+                                          onsubmit="return confirm('Annuler cette visite ?')">
+                                        @csrf
+                                        <button type="submit" class="btn btn-sm rounded-2 px-2 py-1 fw-semibold"
+                                                style="background:#fdecea;color:#ef4444;border:none;font-size:.75rem">
+                                            <i class="bi bi-x-lg"></i>
+                                        </button>
+                                    </form>
+                                @else
+                                    <span style="font-size:.75rem;color:#9ca3af">—</span>
+                                @endif
+                            </div>
+                        </td>
+                    </tr>
+                @empty
+                    <tr>
+                        <td colspan="6" class="text-center py-5">
+                            <i class="bi bi-calendar-x" style="font-size:2.5rem;color:#d1d5db;display:block;margin-bottom:.75rem"></i>
+                            <p class="text-muted mb-0" style="font-size:.875rem">Aucune visite trouvée</p>
+                        </td>
+                    </tr>
+                @endforelse
+                </tbody>
+            </table>
+        </div>
+    </div>
+
+    @if($visites->hasPages())
+        <div class="d-flex justify-content-center mt-4">
+            {{ $visites->appends(request()->query())->links() }}
+        </div>
+    @endif
+@endsection
