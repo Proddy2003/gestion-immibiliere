@@ -3,21 +3,45 @@
 namespace App\Http\Controllers\Comptable;
 
 use App\Http\Controllers\Controller;
-use App\Models\Bien;
+use App\Models\ActivityLog;
 use App\Models\Paiement;
-use App\Models\User;
+use App\Models\Transaction;
+use App\Models\Visite;
+use App\Services\FilterService;
+use App\Support\PeriodeFilter;
 use Illuminate\Http\Request;
 
 class PaiementController extends Controller
 {
-    public function index(Request $request)
+    // Types de frais réglables avant qu'un contrat n'existe : rattachés à la visite.
+    private const TYPES_SUR_VISITE = ['frais_visite'];
+
+    // Tous les autres types supposent un contrat déjà créé.
+    private const TYPES_SUR_CONTRAT = ['frais_dossier', 'acompte', 'loyer', 'commission'];
+
+    public function index(Request $request, FilterService $filters)
     {
         $query = Paiement::with(['client', 'bien'])->latest();
 
         if ($request->filled('statut'))    $query->where('statut',     $request->statut);
         if ($request->filled('type'))      $query->where('type_frais', $request->type);
 
-        $paiements = $query->paginate(15);
+        // Propriétaire : pas de colonne directe sur paiements, on passe par bien.user_id.
+        if ($request->filled('proprietaire_id')) {
+            $proprietaireId = $request->proprietaire_id;
+            $query->whereHas('bien', fn ($q) => $q->where('user_id', $proprietaireId));
+        }
+
+        if ($request->filled('transaction_id')) $query->where('transaction_id', $request->transaction_id);
+
+        // Période optionnelle (P4D), date de référence Paiement = date_paiement (P2A).
+        $periode = null;
+        if ($request->filled('periode')) {
+            $periode = PeriodeFilter::resoudre($request->periode, $request->get('date_debut'), $request->get('date_fin'));
+            $query->whereBetween('date_paiement', [$periode['debut'], $periode['fin']]);
+        }
+
+        $paiements = $query->paginate(15)->withQueryString();
 
         $stats = [
             'total_valide' => Paiement::where('statut', 'valide')->sum('montant'),
@@ -28,32 +52,72 @@ class PaiementController extends Controller
                 ->count(),
         ];
 
-        $clients = User::where('role', 'client')->get();
-        $biens   = Bien::whereRaw('"actif" = true')->get();
+        // Visites finalisées (éligibles à un frais_visite), et contrats non annulés (éligibles aux autres types).
+        $visitesEligibles = Visite::with(['client', 'bien'])
+            ->where('statut', 'finalisee')
+            ->latest()
+            ->get();
 
-        return view('comptable.paiements.index', compact('paiements', 'stats', 'clients', 'biens'));
+        $contratsEligibles = Transaction::with(['client', 'bien.proprietaire'])
+            ->where('statut', '!=', 'annulee')
+            ->latest()
+            ->get();
+
+        $proprietaires = $filters->optionsProprietaires();
+
+        return view('comptable.paiements.index', compact(
+            'paiements', 'stats', 'visitesEligibles', 'contratsEligibles', 'proprietaires', 'periode'
+        ));
     }
 
     public function store(Request $request)
     {
         $data = $request->validate([
-            'client_id' => 'required|exists:users,id',
-            'bien_id'   => 'required|exists:biens,id',
-            'type'      => 'required|in:frais_visite,frais_dossier,commission,loyer,acompte',
-            'montant'   => 'required|numeric|min:0',
-            'notes'     => 'nullable|string',
+            'type'           => 'required|in:frais_visite,frais_dossier,commission,loyer,acompte',
+            'visite_id'      => 'required_if:type,frais_visite|nullable|exists:visites,id',
+            'transaction_id' => 'required_unless:type,frais_visite|nullable|exists:transactions,id',
+            'montant'        => 'required|numeric|min:0',
+            'mode_paiement'  => 'required|in:especes,virement,orange_money,wave,cheque',
+            'notes'          => 'nullable|string',
         ]);
 
-        Paiement::create([
-            'client_id'     => $data['client_id'],
-            'bien_id'       => $data['bien_id'],
-            'agent_id'      => auth()->id(),
-            'type_frais'    => $data['type'],
-            'montant'       => $data['montant'],
-            'notes'         => $data['notes'] ?? null,
-            'statut'        => 'en_attente',
-            'date_paiement' => now(),
+        // Le client et le bien sont toujours déduits côté serveur du rattachement choisi,
+        // jamais acceptés depuis le formulaire.
+        if (in_array($data['type'], self::TYPES_SUR_VISITE, true)) {
+            $visite = Visite::findOrFail($data['visite_id']);
+
+            abort_if($visite->statut === 'annulee', 422, 'Cette visite est annulée, aucun frais ne peut y être rattaché.');
+
+            $clientId = $visite->client_id;
+            $bienId   = $visite->bien_id;
+            $visiteId = $visite->id;
+            $transactionId = null;
+        } else {
+            $transaction = Transaction::findOrFail($data['transaction_id']);
+
+            abort_if($transaction->statut === 'annulee', 422, 'Ce contrat est annulé, aucun paiement ne peut y être rattaché.');
+
+            $clientId = $transaction->client_id;
+            $bienId   = $transaction->bien_id;
+            $visiteId = null;
+            $transactionId = $transaction->id;
+        }
+
+        $paiement = Paiement::create([
+            'client_id'      => $clientId,
+            'bien_id'        => $bienId,
+            'visite_id'      => $visiteId,
+            'transaction_id' => $transactionId,
+            'agent_id'       => auth()->id(),
+            'type_frais'     => $data['type'],
+            'montant'        => $data['montant'],
+            'mode_paiement'  => $data['mode_paiement'],
+            'notes'          => $data['notes'] ?? null,
+            'statut'         => 'en_attente',
+            'date_paiement'  => now(),
         ]);
+
+        ActivityLog::log('Enregistrement', 'Paiement ' . $paiement->reference);
 
         return redirect()->route('comptable.paiements.index')
             ->with('success', 'Paiement enregistré avec succès.');
@@ -61,10 +125,15 @@ class PaiementController extends Controller
 
     public function valider(Paiement $paiement)
     {
+        abort_if($paiement->statut !== 'en_attente', 422, 'Seul un paiement en attente peut être validé.');
+
         $paiement->update([
             'statut'        => 'valide',
             'date_paiement' => now(),
         ]);
+
+        ActivityLog::log('Validation', 'Paiement ' . $paiement->reference);
+
         return back()->with('success', 'Paiement validé avec succès.');
     }
 
@@ -111,9 +180,21 @@ class PaiementController extends Controller
         return response($html)->header('Content-Type', 'text/html');
     }
 
-    public function destroy(Paiement $paiement)
+    public function destroy(Request $request, Paiement $paiement)
     {
-        $paiement->update(['statut' => 'annule']);
+        abort_if($paiement->statut !== 'en_attente', 422, 'Seul un paiement en attente peut être annulé.');
+
+        $data = $request->validate([
+            'motif_annulation' => 'required|string|max:500',
+        ]);
+
+        $paiement->update([
+            'statut'           => 'annule',
+            'motif_annulation' => $data['motif_annulation'],
+        ]);
+
+        ActivityLog::log('Annulation', 'Paiement ' . $paiement->reference . ' — motif : ' . $data['motif_annulation']);
+
         return back()->with('success', 'Paiement annulé.');
     }
 }

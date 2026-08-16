@@ -4,6 +4,7 @@ namespace App\Http\Controllers\Comptable;
 
 use App\Http\Controllers\Controller;
 use App\Models\Depense;
+use App\Support\PeriodeFilter;
 use Illuminate\Http\Request;
 
 class DepenseController extends Controller
@@ -14,7 +15,13 @@ class DepenseController extends Controller
 
         if ($request->filled('categorie')) $query->where('categorie', $request->categorie);
 
-        $depenses = $query->paginate(15);
+        $periode = null;
+        if ($request->filled('periode')) {
+            $periode = PeriodeFilter::resoudre($request->periode, $request->get('date_debut'), $request->get('date_fin'));
+            $query->whereBetween('date_depense', [$periode['debut'], $periode['fin']]);
+        }
+
+        $depenses = $query->paginate(15)->withQueryString();
 
         $stats = [
             'total_mois' => Depense::whereRaw("EXTRACT(MONTH FROM date_depense) = EXTRACT(MONTH FROM NOW())")
@@ -24,7 +31,7 @@ class DepenseController extends Controller
             'nombre'     => Depense::count(),
         ];
 
-        return view('comptable.depenses.index', compact('depenses', 'stats'));
+        return view('comptable.depenses.index', compact('depenses', 'stats', 'periode'));
     }
 
     public function store(Request $request)

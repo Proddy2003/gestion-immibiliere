@@ -12,8 +12,7 @@ class BienController extends Controller
     {
         $query = Bien::with('images')
             ->where('statut', 'libre')
-            ->whereRaw('"valide" = true')
-            ->whereRaw('"actif" = true');
+            ->where('statut_validation', 'valide');
 
         if ($request->filled('q')) {
             $q = $request->q;

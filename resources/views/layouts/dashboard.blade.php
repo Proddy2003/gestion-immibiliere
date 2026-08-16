@@ -194,6 +194,28 @@
                class="nav-link {{ request()->routeIs('admin.parametres.*') ? 'active' : '' }}">
                 <i class="bi bi-gear-fill"></i>Paramètres
             </a>
+            <a href="{{ route('admin.activity.index') }}"
+               class="nav-link {{ request()->routeIs('admin.activity.*') ? 'active' : '' }}">
+                <i class="bi bi-clock-history"></i>Journal des activités
+            </a>
+
+            <div class="nav-label">Supervision</div>
+            <a href="{{ route('admin.visites.index') }}"
+               class="nav-link {{ request()->routeIs('admin.visites.*') ? 'active' : '' }}">
+                <i class="bi bi-calendar-check-fill"></i>Visites
+            </a>
+            <a href="{{ route('admin.transactions.index') }}"
+               class="nav-link {{ request()->routeIs('admin.transactions.*') ? 'active' : '' }}">
+                <i class="bi bi-file-earmark-text-fill"></i>Contrats
+            </a>
+            <a href="{{ route('admin.paiements.index') }}"
+               class="nav-link {{ request()->routeIs('admin.paiements.*') ? 'active' : '' }}">
+                <i class="bi bi-credit-card-fill"></i>Paiements
+            </a>
+            <a href="{{ route('admin.reversements.index') }}"
+               class="nav-link {{ request()->routeIs('admin.reversements.*') ? 'active' : '' }}">
+                <i class="bi bi-arrow-left-right"></i>Reversements
+            </a>
 
         @elseif(auth()->user()->isAgent())
             <div class="nav-label">Principal</div>
@@ -210,6 +232,10 @@
             <a href="{{ route('agent.visites.index') }}"
                class="nav-link {{ request()->routeIs('agent.visites.*') ? 'active' : '' }}">
                 <i class="bi bi-calendar-check-fill"></i>Visites
+            </a>
+            <a href="{{ route('agent.transactions.index') }}"
+               class="nav-link {{ request()->routeIs('agent.transactions.*') ? 'active' : '' }}">
+                <i class="bi bi-file-earmark-text-fill"></i>Contrats
             </a>
 
         @elseif(auth()->user()->isComptable())
@@ -232,6 +258,10 @@
                class="nav-link {{ request()->routeIs('comptable.reversements.*') ? 'active' : '' }}">
                 <i class="bi bi-arrow-left-right"></i>Reversements
             </a>
+            <a href="{{ route('comptable.transactions.index') }}"
+               class="nav-link {{ request()->routeIs('comptable.transactions.*') ? 'active' : '' }}">
+                <i class="bi bi-file-earmark-text-fill"></i>Contrats <span class="badge rounded-pill" style="background:#f3f4f6;color:#9ca3af;font-size:.6rem">lecture</span>
+            </a>
 
         @elseif(auth()->user()->isProprietaire())
             <div class="nav-label">Principal</div>
@@ -249,6 +279,22 @@
                class="nav-link {{ request()->routeIs('proprietaire.biens.create') ? 'active' : '' }}">
                 <i class="bi bi-plus-circle-fill"></i>Ajouter un bien
             </a>
+            <a href="{{ route('proprietaire.contrats.index') }}"
+               class="nav-link {{ request()->routeIs('proprietaire.contrats.*') ? 'active' : '' }}">
+                <i class="bi bi-file-earmark-text-fill"></i>Contrats
+            </a>
+            <a href="{{ route('proprietaire.reversements.index') }}"
+               class="nav-link {{ request()->routeIs('proprietaire.reversements.*') ? 'active' : '' }}">
+                <i class="bi bi-arrow-left-right"></i>Mes reversements
+            </a>
+            <a href="{{ route('proprietaire.paiements.index') }}"
+               class="nav-link {{ request()->routeIs('proprietaire.paiements.*') ? 'active' : '' }}">
+                <i class="bi bi-credit-card-fill"></i>Paiements reçus
+            </a>
+            <a href="{{ route('proprietaire.visites.index') }}"
+               class="nav-link {{ request()->routeIs('proprietaire.visites.*') ? 'active' : '' }}">
+                <i class="bi bi-calendar-check-fill"></i>Visites sur mes biens
+            </a>
 
         @elseif(auth()->user()->isClient())
             <div class="nav-label">Principal</div>
@@ -265,6 +311,14 @@
             <a href="{{ route('client.favoris.index') }}"
                class="nav-link {{ request()->routeIs('client.favoris.*') ? 'active' : '' }}">
                 <i class="bi bi-heart-fill"></i>Mes favoris
+            </a>
+            <a href="{{ route('client.contrats.index') }}"
+               class="nav-link {{ request()->routeIs('client.contrats.*') ? 'active' : '' }}">
+                <i class="bi bi-file-earmark-text-fill"></i>Mes contrats
+            </a>
+            <a href="{{ route('client.paiements.index') }}"
+               class="nav-link {{ request()->routeIs('client.paiements.*') ? 'active' : '' }}">
+                <i class="bi bi-credit-card-fill"></i>Mes paiements
             </a>
         @endif
 

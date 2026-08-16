@@ -54,12 +54,13 @@
                     <option value="sous_compromis" {{ request('statut') === 'sous_compromis' ? 'selected' : '' }}>Sous compromis</option>
                 </select>
             </div>
+            @include('partials.periode-champs', ['periode' => $periode, 'uid' => 'biens'])
             <div class="col-md-3 d-flex gap-2">
                 <button type="submit" class="btn rounded-3 fw-semibold flex-fill"
                         style="background:linear-gradient(135deg,#1a6fc4,#0d4f8f);color:#fff;border:none;height:38px;font-size:.855rem">
                     <i class="bi bi-search me-1"></i>Filtrer
                 </button>
-                @if(request()->anyFilled(['q','type','operation','statut']))
+                @if(request()->anyFilled(['q','type','operation','statut','periode']))
                     <a href="{{ route('agent.biens.index') }}" class="btn rounded-3 fw-semibold"
                        style="background:#f3f4f6;color:#6b7280;border:none;height:38px;font-size:.855rem">
                         <i class="bi bi-x-lg"></i>
@@ -81,7 +82,7 @@
                     <th>Opération</th>
                     <th>Prix</th>
                     <th>Statut</th>
-                    <th>Validé</th>
+                    <th>Validation</th>
                     <th>Vues</th>
                     <th style="width:130px">Actions</th>
                 </tr>
@@ -131,15 +132,12 @@
                         </span>
                         </td>
                         <td>
-                            @if($bien->valide)
-                                <span class="badge rounded-pill" style="background:#dcfce7;color:#166534;font-size:.68rem;font-weight:600">
-                                <i class="bi bi-check2"></i> Oui
+                            @php
+                                $sv = ['en_attente'=>['#fef3dc','#92400e','bi-clock'],'valide'=>['#dcfce7','#166534','bi-check2'],'rejete'=>['#fdecea','#991b1b','bi-x-lg'],'desactive'=>['#f3f4f6','#6b7280','bi-eye-slash']][$bien->statut_validation] ?? ['#f3f4f6','#6b7280','bi-question'];
+                            @endphp
+                            <span class="badge rounded-pill" style="background:{{ $sv[0] }};color:{{ $sv[1] }};font-size:.68rem;font-weight:600" title="{{ $bien->estRejete() ? $bien->motif_rejet : '' }}">
+                                <i class="bi {{ $sv[2] }}"></i> {{ $bien->statut_validation_label }}
                             </span>
-                            @else
-                                <span class="badge rounded-pill" style="background:#fef3dc;color:#92400e;font-size:.68rem;font-weight:600">
-                                <i class="bi bi-clock"></i> Non
-                            </span>
-                            @endif
                         </td>
                         <td style="font-size:.845rem;color:#6b7280">
                             <i class="bi bi-eye me-1"></i>{{ $bien->nb_vues }}
@@ -160,8 +158,8 @@
                                    title="Modifier">
                                     <i class="bi bi-pencil" style="font-size:.75rem"></i>
                                 </a>
-                                {{-- Valider --}}
-                                @if(!$bien->valide)
+                                {{-- Valider / Rejeter --}}
+                                @if($bien->estEnAttente())
                                     <form action="{{ route('agent.biens.valider', $bien) }}" method="POST" class="d-inline">
                                         @csrf
                                         <button type="submit"
@@ -171,6 +169,13 @@
                                             <i class="bi bi-check-lg" style="font-size:.75rem"></i>
                                         </button>
                                     </form>
+                                    <button type="button"
+                                            class="btn btn-sm rounded-2 p-1"
+                                            style="background:#fdecea;color:#991b1b;border:none;width:28px;height:28px;display:flex;align-items:center;justify-content:center"
+                                            title="Rejeter"
+                                            onclick="document.getElementById('rejectForm').action='{{ route('agent.biens.rejeter', $bien) }}';document.getElementById('rejectBienNom').textContent='{{ $bien->nom }}';new bootstrap.Modal(document.getElementById('rejectModal')).show()">
+                                        <i class="bi bi-x-lg" style="font-size:.75rem"></i>
+                                    </button>
                                 @endif
                                 {{-- Supprimer --}}
                                 <form action="{{ route('agent.biens.destroy', $bien) }}" method="POST" class="d-inline"
@@ -206,7 +211,33 @@
     {{-- Pagination --}}
     @if($biens->hasPages())
         <div class="d-flex justify-content-center mt-4">
-            {{ $biens->appends(request()->query())->links() }}
+            {{ $biens->links() }}
         </div>
     @endif
+
+    {{-- Modal Rejeter --}}
+    <div class="modal fade" id="rejectModal" tabindex="-1">
+        <div class="modal-dialog">
+            <div class="modal-content rounded-3">
+                <form id="rejectForm" action="" method="POST">
+                    @csrf
+                    <div class="modal-body p-4">
+                        <h5 class="fw-bold mb-1" style="color:#1f2937">Rejeter ce bien</h5>
+                        <p class="text-muted mb-3" style="font-size:.85rem">
+                            <span id="rejectBienNom"></span> — le propriétaire verra ce motif et pourra corriger puis resoumettre.
+                        </p>
+                        <label class="form-label">Motif du rejet <span class="text-danger">*</span></label>
+                        <textarea name="motif_rejet" class="form-control" rows="3" required
+                                  placeholder="Ex : Photos insuffisantes, merci d'ajouter au moins 3 photos."></textarea>
+                    </div>
+                    <div class="modal-footer border-0 pt-0">
+                        <button type="button" class="btn rounded-3 fw-semibold" data-bs-dismiss="modal"
+                                style="background:#f3f4f6;color:#6b7280;border:none">Annuler</button>
+                        <button type="submit" class="btn rounded-3 fw-semibold"
+                                style="background:#ef4444;color:#fff;border:none">Rejeter le bien</button>
+                    </div>
+                </form>
+            </div>
+        </div>
+    </div>
 @endsection

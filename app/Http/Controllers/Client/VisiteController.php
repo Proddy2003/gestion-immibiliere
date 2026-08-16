@@ -3,6 +3,7 @@
 namespace App\Http\Controllers\Client;
 
 use App\Http\Controllers\Controller;
+use App\Models\Bien;
 use App\Models\Visite;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Auth;
@@ -36,6 +37,9 @@ class VisiteController extends Controller
             'message'       => 'nullable|string|max:500',
         ]);
 
+        $bien = Bien::findOrFail($request->bien_id);
+        abort_if($bien->statut_validation !== 'valide', 422, 'Ce bien n\'est plus disponible à la visite.');
+
         // Vérifier si une visite en attente existe déjà
         $existe = Visite::where('client_id', Auth::id())
             ->where('bien_id', $request->bien_id)
@@ -60,7 +64,10 @@ class VisiteController extends Controller
     public function destroy(Visite $visite)
     {
         abort_if($visite->client_id !== Auth::id(), 403);
-        $visite->delete();
+        abort_if(in_array($visite->statut, ['finalisee', 'annulee']), 422, 'Cette visite ne peut plus être annulée.');
+
+        $visite->update(['statut' => 'annulee']);
+
         return back()->with('success', 'Visite annulée.');
     }
 }

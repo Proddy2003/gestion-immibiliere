@@ -18,7 +18,7 @@ class Depense extends Model
         'date_depense' => 'date',
     ];
 
-    public function getMontantFormatteAttribute(): string
+    public function getMontantFormateAttribute(): string
     {
         return number_format($this->montant, 0, ',', ' ') . ' FCFA';
     }

@@ -26,7 +26,7 @@
 <body>
 
 <div class="header">
-    <div class="logo">ISI<span>IMMO</span></div>
+    <div class="logo">Jappo<span>Immo</span></div>
     <div class="doc-title">
         {{ $transaction->type === 'location' ? 'Contrat de Bail' : 'Acte de Vente' }}
     </div>

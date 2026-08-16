@@ -18,13 +18,13 @@
         </a>
     </div>
 
-    {{-- ════════════ KPIs ════════════ --}}
+    {{-- ════════════ Situation actuelle (jamais filtrée par période) ════════════ --}}
     <div class="row g-3 mb-4">
         @foreach([
-            ['Biens actifs',       $stats['biens_actifs'],      'bi-buildings-fill',      '#1a6fc4','#e8f2fd', route('agent.biens.index')],
-            ['Visites aujourd\'hui',$stats['visites_aujourd_hui'],'bi-calendar-check-fill', '#17a876','#e0f7ef', route('agent.visites.index')],
-            ['Biens à valider',    $stats['biens_a_valider'],   'bi-patch-check-fill',    '#e08c1a','#fef3dc', route('agent.biens.index')],
-            ['Transactions totales',$stats['transactions_total'],'bi-check-circle-fill',   '#6c5ce7','#f0effe', '#'],
+            ['Biens actifs',        $statsEtat['biens_actifs'],        'bi-buildings-fill',       '#1a6fc4','#e8f2fd', route('agent.biens.index')],
+            ['Visites aujourd\'hui',$statsEtat['visites_aujourd_hui'], 'bi-calendar-check-fill',  '#17a876','#e0f7ef', route('agent.visites.index')],
+            ['Biens à valider',     $statsEtat['biens_a_valider'],     'bi-patch-check-fill',     '#e08c1a','#fef3dc', route('agent.biens.index')],
+            ['Contrats en cours',   $statsEtat['contrats_en_cours'],   'bi-file-earmark-text-fill','#6c5ce7','#f0effe', route('agent.transactions.index')],
         ] as [$label,$val,$icon,$color,$bg,$link])
             <div class="col-6 col-xl-3">
                 <a href="{{ $link }}" class="text-decoration-none d-block">
@@ -55,12 +55,104 @@
         @endforeach
     </div>
 
+    {{-- ════════════ Sur la période sélectionnée ════════════ --}}
+    <div class="d-flex align-items-center justify-content-between mb-2 flex-wrap gap-2">
+        <h6 class="fw-bold mb-0" style="font-size:.875rem;color:#1f2937">
+            <i class="bi bi-graph-up me-2" style="color:#6c5ce7"></i>Activité sur la période
+        </h6>
+    </div>
+    @include('partials.periode-selector')
+
+    <div class="row g-3 mb-4">
+        @foreach([
+            ['Visites confirmées',  $statsPeriode['visites_confirmees'], 'bi-calendar2-check-fill',   '#17a876','#e0f7ef', route('agent.visites.index')],
+            ['Contrats créés',      $statsPeriode['contrats_crees'],     'bi-file-earmark-plus-fill', '#1a6fc4','#e8f2fd', route('agent.transactions.index')],
+            ['Contrats finalisés',  $statsPeriode['contrats_finalises'], 'bi-check-circle-fill',      '#17a876','#e0f7ef', route('agent.transactions.index')],
+            ['Contrats annulés',    $statsPeriode['contrats_annules'],   'bi-x-circle-fill',          '#ef4444','#fdecea', route('agent.transactions.index')],
+            ['Biens ajoutés',       $statsPeriode['biens_ajoutes'],      'bi-building-add',           '#e08c1a','#fef3dc', route('agent.biens.index')],
+        ] as [$label,$val,$icon,$color,$bg,$link])
+            <div class="col-6 col-xl">
+                <a href="{{ $link }}" class="text-decoration-none d-block">
+                    <div class="p-3 rounded-3 h-100" style="background:#fff;border:1.5px solid #e5e7eb;transition:all .2s"
+                         onmouseover="this.style.transform='translateY(-3px)';this.style.boxShadow='0 8px 24px rgba(0,0,0,.1)';this.style.borderColor='{{ $color }}'"
+                         onmouseout="this.style.transform='translateY(0)';this.style.boxShadow='none';this.style.borderColor='#e5e7eb'">
+                        <div class="d-flex align-items-center justify-content-center rounded-3 mb-2" style="width:36px;height:36px;background:{{ $bg }}">
+                            <i class="bi {{ $icon }}" style="font-size:1rem;color:{{ $color }}"></i>
+                        </div>
+                        <p class="mb-1" style="font-size:.72rem;font-weight:600;color:#9ca3af;text-transform:uppercase;letter-spacing:.05em">{{ $label }}</p>
+                        <div style="font-size:1.3rem;font-weight:800;color:{{ $color }};line-height:1.1;letter-spacing:-.02em">{{ $val }}</div>
+                    </div>
+                </a>
+            </div>
+        @endforeach
+    </div>
+
+    {{-- ════════════ Évolution sur la période (P3C) ════════════ --}}
+    <div class="row g-3 mb-4">
+        <div class="col-lg-4">
+            <div class="p-4 rounded-3 h-100" style="background:#fff;border:1.5px solid #e5e7eb;box-shadow:0 1px 4px rgba(0,0,0,.04);transition:all .2s"
+                 onmouseover="this.style.transform='translateY(-3px)';this.style.boxShadow='0 8px 24px rgba(0,0,0,.1)';this.style.borderColor='#17a876'"
+                 onmouseout="this.style.transform='translateY(0)';this.style.boxShadow='0 1px 4px rgba(0,0,0,.04)';this.style.borderColor='#e5e7eb'">
+                <h6 class="fw-bold mb-3" style="font-size:.875rem;color:#1f2937">
+                    <i class="bi bi-graph-up-arrow me-2" style="color:#17a876"></i>Visites confirmées
+                </h6>
+                <div style="position:relative;height:180px">
+                    <canvas id="chartVisites"></canvas>
+                </div>
+            </div>
+        </div>
+        <div class="col-lg-4">
+            <div class="p-4 rounded-3 h-100" style="background:#fff;border:1.5px solid #e5e7eb;box-shadow:0 1px 4px rgba(0,0,0,.04);transition:all .2s"
+                 onmouseover="this.style.transform='translateY(-3px)';this.style.boxShadow='0 8px 24px rgba(0,0,0,.1)';this.style.borderColor='#1a6fc4'"
+                 onmouseout="this.style.transform='translateY(0)';this.style.boxShadow='0 1px 4px rgba(0,0,0,.04)';this.style.borderColor='#e5e7eb'">
+                <h6 class="fw-bold mb-3" style="font-size:.875rem;color:#1f2937">
+                    <i class="bi bi-graph-up-arrow me-2" style="color:#1a6fc4"></i>Contrats créés
+                </h6>
+                <div style="position:relative;height:180px">
+                    <canvas id="chartContrats"></canvas>
+                </div>
+            </div>
+        </div>
+        <div class="col-lg-4">
+            <div class="p-4 rounded-3 h-100" style="background:#fff;border:1.5px solid #e5e7eb;box-shadow:0 1px 4px rgba(0,0,0,.04);transition:all .2s"
+                 onmouseover="this.style.transform='translateY(-3px)';this.style.boxShadow='0 8px 24px rgba(0,0,0,.1)';this.style.borderColor='#e08c1a'"
+                 onmouseout="this.style.transform='translateY(0)';this.style.boxShadow='0 1px 4px rgba(0,0,0,.04)';this.style.borderColor='#e5e7eb'">
+                <h6 class="fw-bold mb-3" style="font-size:.875rem;color:#1f2937">
+                    <i class="bi bi-graph-up-arrow me-2" style="color:#e08c1a"></i>Biens ajoutés
+                </h6>
+                <div style="position:relative;height:180px">
+                    <canvas id="chartBiensAjoutes"></canvas>
+                </div>
+            </div>
+        </div>
+    </div>
+
+    <div class="row g-3 mb-4">
+        <div class="col-lg-5">
+            <div class="p-4 rounded-3 h-100" style="background:#fff;border:1.5px solid #e5e7eb;box-shadow:0 1px 4px rgba(0,0,0,.04);transition:all .2s"
+                 onmouseover="this.style.transform='translateY(-3px)';this.style.boxShadow='0 8px 24px rgba(0,0,0,.1)';this.style.borderColor='#6c5ce7'"
+                 onmouseout="this.style.transform='translateY(0)';this.style.boxShadow='0 1px 4px rgba(0,0,0,.04)';this.style.borderColor='#e5e7eb'">
+                <h6 class="fw-bold mb-3" style="font-size:.875rem;color:#1f2937">
+                    <i class="bi bi-pie-chart-fill me-2" style="color:#6c5ce7"></i>Répartition des contrats — période
+                </h6>
+                <p class="text-muted mb-3" style="font-size:.78rem">
+                    Contrats créés pendant la période, selon leur statut actuel.
+                </p>
+                <div style="position:relative;height:200px">
+                    <canvas id="chartRepartitionContrats"></canvas>
+                </div>
+            </div>
+        </div>
+    </div>
+
     {{-- ════════════ GRAPHIQUE + VISITES RÉCENTES ════════════ --}}
     <div class="row g-3 mb-4">
 
         {{-- Graphique biens par type --}}
         <div class="col-lg-5">
-            <div class="p-4 rounded-3 h-100" style="background:#fff;border:1.5px solid #e5e7eb;box-shadow:0 1px 4px rgba(0,0,0,.04)">
+            <div class="p-4 rounded-3 h-100" style="background:#fff;border:1.5px solid #e5e7eb;box-shadow:0 1px 4px rgba(0,0,0,.04);transition:all .2s"
+                 onmouseover="this.style.transform='translateY(-3px)';this.style.boxShadow='0 8px 24px rgba(0,0,0,.1)';this.style.borderColor='#1a6fc4'"
+                 onmouseout="this.style.transform='translateY(0)';this.style.boxShadow='0 1px 4px rgba(0,0,0,.04)';this.style.borderColor='#e5e7eb'">
                 <h6 class="fw-bold mb-4" style="font-size:.875rem;color:#1f2937;letter-spacing:-.01em">
                     <i class="bi bi-pie-chart-fill me-2" style="color:#1a6fc4"></i>Répartition des biens
                 </h6>
@@ -72,7 +164,9 @@
 
         {{-- Visites récentes --}}
         <div class="col-lg-7">
-            <div class="p-4 rounded-3 h-100" style="background:#fff;border:1.5px solid #e5e7eb;box-shadow:0 1px 4px rgba(0,0,0,.04)">
+            <div class="p-4 rounded-3 h-100" style="background:#fff;border:1.5px solid #e5e7eb;box-shadow:0 1px 4px rgba(0,0,0,.04);transition:all .2s"
+                 onmouseover="this.style.transform='translateY(-3px)';this.style.boxShadow='0 8px 24px rgba(0,0,0,.1)';this.style.borderColor='#17a876'"
+                 onmouseout="this.style.transform='translateY(0)';this.style.boxShadow='0 1px 4px rgba(0,0,0,.04)';this.style.borderColor='#e5e7eb'">
                 <div class="d-flex justify-content-between align-items-center mb-3">
                     <h6 class="fw-bold mb-0" style="font-size:.875rem;color:#1f2937;letter-spacing:-.01em">
                         <i class="bi bi-calendar-check-fill me-2" style="color:#17a876"></i>Visites récentes
@@ -124,7 +218,9 @@
 
         {{-- Biens récents --}}
         <div class="col-lg-7">
-            <div class="p-4 rounded-3" style="background:#fff;border:1.5px solid #e5e7eb;box-shadow:0 1px 4px rgba(0,0,0,.04)">
+            <div class="p-4 rounded-3" style="background:#fff;border:1.5px solid #e5e7eb;box-shadow:0 1px 4px rgba(0,0,0,.04);transition:all .2s"
+                 onmouseover="this.style.transform='translateY(-3px)';this.style.boxShadow='0 8px 24px rgba(0,0,0,.1)';this.style.borderColor='#1a6fc4'"
+                 onmouseout="this.style.transform='translateY(0)';this.style.boxShadow='0 1px 4px rgba(0,0,0,.04)';this.style.borderColor='#e5e7eb'">
                 <div class="d-flex justify-content-between align-items-center mb-3">
                     <h6 class="fw-bold mb-0" style="font-size:.875rem;color:#1f2937">
                         <i class="bi bi-buildings-fill me-2" style="color:#1a6fc4"></i>Biens récents
@@ -188,7 +284,9 @@
 
         {{-- Biens à valider --}}
         <div class="col-lg-5">
-            <div class="p-4 rounded-3" style="background:#fff;border:1.5px solid #e5e7eb;box-shadow:0 1px 4px rgba(0,0,0,.04)">
+            <div class="p-4 rounded-3" style="background:#fff;border:1.5px solid #e5e7eb;box-shadow:0 1px 4px rgba(0,0,0,.04);transition:all .2s"
+                 onmouseover="this.style.transform='translateY(-3px)';this.style.boxShadow='0 8px 24px rgba(0,0,0,.1)';this.style.borderColor='#e08c1a'"
+                 onmouseout="this.style.transform='translateY(0)';this.style.boxShadow='0 1px 4px rgba(0,0,0,.04)';this.style.borderColor='#e5e7eb'">
                 <div class="d-flex justify-content-between align-items-center mb-3">
                     <h6 class="fw-bold mb-0" style="font-size:.875rem;color:#1f2937">
                         <i class="bi bi-patch-check-fill me-2" style="color:#e08c1a"></i>Biens à valider
@@ -247,6 +345,73 @@
                     datasets: [{
                         data: {!! json_encode($biensParType->pluck('total')) !!},
                         backgroundColor: ['#1a6fc4','#17a876','#e08c1a','#c0392b','#6c5ce7'],
+                        borderWidth: 2,
+                        borderColor: '#fff',
+                    }]
+                },
+                options: {
+                    responsive: true,
+                    maintainAspectRatio: false,
+                    plugins: {
+                        legend: {
+                            position: 'bottom',
+                            labels: { font: { size: 11, family: 'Plus Jakarta Sans' }, padding: 12 }
+                        }
+                    },
+                    cutout: '65%',
+                }
+            });
+        }
+
+        // ── Évolution sur la période (P3C, source : ReportingService) ──
+        const seriesLabels = {!! json_encode($series['labels']) !!};
+
+        function ligneChart(canvasId, data, couleur) {
+            const el = document.getElementById(canvasId);
+            if (!el) return;
+            new Chart(el, {
+                type: 'line',
+                data: {
+                    labels: seriesLabels,
+                    datasets: [{
+                        data: data,
+                        borderColor: couleur,
+                        backgroundColor: couleur + '22',
+                        fill: true,
+                        tension: 0.3,
+                        pointRadius: 3,
+                        pointBackgroundColor: couleur,
+                    }]
+                },
+                options: {
+                    responsive: true,
+                    maintainAspectRatio: false,
+                    plugins: { legend: { display: false } },
+                    scales: {
+                        y: { beginAtZero: true, ticks: { precision: 0, font: { size: 10 } } },
+                        x: { ticks: { font: { size: 10 } } }
+                    }
+                }
+            });
+        }
+
+        ligneChart('chartVisites', {!! json_encode($series['visites_confirmees']) !!}, '#17a876');
+        ligneChart('chartContrats', {!! json_encode($series['contrats_crees']) !!}, '#1a6fc4');
+        ligneChart('chartBiensAjoutes', {!! json_encode($series['biens_ajoutes']) !!}, '#e08c1a');
+
+        const repCtx = document.getElementById('chartRepartitionContrats');
+        if (repCtx) {
+            new Chart(repCtx, {
+                type: 'doughnut',
+                data: {
+                    labels: ['En cours', 'Finalisés', 'Annulés'],
+                    datasets: [{
+                        data: [
+                            {{ $series['repartition_contrats']['en_cours'] }},
+                            {{ $series['repartition_contrats']['finalisee'] }},
+                            {{ $series['repartition_contrats']['annulee'] }}
+                        ],
+                        backgroundColor: ['#e08c1a', '#17a876', '#ef4444'],
                         borderWidth: 2,
                         borderColor: '#fff',
                     }]

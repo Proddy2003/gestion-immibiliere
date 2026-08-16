@@ -3,9 +3,12 @@
 namespace App\Http\Controllers\Proprietaire;
 
 use App\Http\Controllers\Controller;
+use App\Models\ActivityLog;
 use App\Models\Bien;
+use App\Models\ImageBien;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Auth;
+use Illuminate\Support\Facades\Storage;
 
 class BienController extends Controller
 {
@@ -40,13 +43,12 @@ class BienController extends Controller
             'images.*'    => 'nullable|image|max:5120',
         ]);
 
-        $data['user_id']       = Auth::id();
-        $data['parking']       = $request->boolean('parking');
-        $data['climatisation'] = $request->boolean('climatisation');
-        $data['meuble']        = $request->boolean('meuble');
-        $data['valide']        = false;
-        $data['actif']         = true;
-        $data['statut']        = 'libre';
+        $data['user_id']           = Auth::id();
+        $data['parking']           = $request->boolean('parking');
+        $data['climatisation']     = $request->boolean('climatisation');
+        $data['meuble']            = $request->boolean('meuble');
+        $data['statut']            = 'libre';
+        $data['statut_validation'] = 'en_attente';
 
         $bien = Bien::create($data);
 
@@ -56,6 +58,8 @@ class BienController extends Controller
                 $bien->images()->create(['chemin' => $chemin, 'ordre' => $i + 1, 'principale' => $i === 0]);
             }
         }
+
+        ActivityLog::log('Création', 'Bien #' . $bien->id . ' (' . $bien->nom . ')');
 
         return redirect()->route('proprietaire.biens.index')
             ->with('success', 'Bien ajouté ! Il sera visible après validation par un agent.');
@@ -91,6 +95,18 @@ class BienController extends Controller
         $data['climatisation'] = $request->boolean('climatisation');
         $data['meuble']        = $request->boolean('meuble');
 
+        // Une correction après un rejet renvoie automatiquement le bien en attente de contrôle.
+        $etaitRejete = $bien->estRejete();
+        if ($etaitRejete) {
+            $data['statut_validation'] = 'en_attente';
+            $data['motif_rejet']       = null;
+        }
+
+        $champsModifies = $this->champsModifies($bien, $data);
+        if ($request->hasFile('images')) {
+            $champsModifies[] = 'photos';
+        }
+
         $bien->update($data);
 
         if ($request->hasFile('images')) {
@@ -101,15 +117,65 @@ class BienController extends Controller
             }
         }
 
+        if (!empty($champsModifies)) {
+            $suffixe = count($champsModifies) > 1 ? ' modifiés' : ' modifié';
+            ActivityLog::log('Modification', 'Bien #' . $bien->id . ' (' . $bien->nom . ') — ' . implode(', ', $champsModifies) . $suffixe);
+        }
+
         return redirect()->route('proprietaire.biens.index')
-            ->with('success', 'Bien modifié avec succès.');
+            ->with('success', $etaitRejete
+                ? 'Bien corrigé et resoumis pour validation.'
+                : 'Bien modifié avec succès.');
+    }
+
+    private function champsModifies(Bien $bien, array $data): array
+    {
+        $labels = [
+            'nom' => 'nom', 'type' => 'type', 'operation' => 'opération', 'prix' => 'prix',
+            'ville' => 'ville', 'quartier' => 'quartier', 'description' => 'description',
+            'surface' => 'surface', 'chambres' => 'chambres', 'salles_bain' => 'salles de bain',
+            'etage' => 'étage', 'parking' => 'parking', 'climatisation' => 'climatisation',
+            'meuble' => 'meublé',
+        ];
+
+        $modifies = [];
+        foreach ($labels as $champ => $label) {
+            if (array_key_exists($champ, $data) && $bien->{$champ} != $data[$champ]) {
+                $modifies[] = $label;
+            }
+        }
+
+        return $modifies;
     }
 
     public function destroy(Bien $bien)
     {
         abort_if($bien->user_id !== Auth::id(), 403);
+        abort_if($bien->transactionActive(), 422, 'Ce bien possède un contrat actif et ne peut pas être supprimé.');
+
         $bien->delete();
+        ActivityLog::log('Suppression', 'Bien #' . $bien->id . ' (' . $bien->nom . ')');
         return redirect()->route('proprietaire.biens.index')
             ->with('success', 'Bien supprimé.');
+    }
+
+    public function imageDestroy(ImageBien $image)
+    {
+        abort_if($image->bien->user_id !== Auth::id(), 403);
+
+        Storage::disk('public')->delete($image->chemin);
+        $image->delete();
+
+        return back()->with('success', 'Photo supprimée.');
+    }
+
+    public function imagePrincipale(ImageBien $image)
+    {
+        abort_if($image->bien->user_id !== Auth::id(), 403);
+
+        $image->bien->images()->update(['principale' => false]);
+        $image->update(['principale' => true]);
+
+        return back()->with('success', 'Photo principale mise à jour.');
     }
 }

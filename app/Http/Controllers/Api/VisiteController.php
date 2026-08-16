@@ -3,6 +3,7 @@
 namespace App\Http\Controllers\Api;
 
 use App\Http\Controllers\Controller;
+use App\Models\Bien;
 use App\Models\Visite;
 use Illuminate\Http\Request;
 
@@ -28,6 +29,13 @@ class VisiteController extends Controller
             'date_souhaitee' => 'required|date|after:now',
             'message'        => 'nullable|string|max:500',
         ]);
+
+        $bien = Bien::findOrFail($data['bien_id']);
+        if ($bien->statut_validation !== 'valide') {
+            return response()->json([
+                'message' => 'Ce bien n\'est plus disponible à la visite.'
+            ], 422);
+        }
 
         // Vérifier si une visite existe déjà
         $existe = Visite::where('client_id', $request->user()->id)
@@ -68,7 +76,11 @@ class VisiteController extends Controller
             return response()->json(['message' => 'Visite introuvable'], 404);
         }
 
-        $visite->delete();
+        if (in_array($visite->statut, ['finalisee', 'annulee'])) {
+            return response()->json(['message' => 'Cette visite ne peut plus être annulée.'], 422);
+        }
+
+        $visite->update(['statut' => 'annulee']);
 
         return response()->json(['message' => 'Visite annulée.']);
     }

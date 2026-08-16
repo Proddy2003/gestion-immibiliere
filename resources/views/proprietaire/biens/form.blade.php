@@ -89,7 +89,35 @@
                     @if(isset($bien) && $bien->images->isNotEmpty())
                         <div class="d-flex flex-wrap gap-2 mb-3">
                             @foreach($bien->images as $img)
-                                <img src="{{ asset('storage/'.$img->chemin) }}" class="rounded-2" style="width:60px;height:60px;object-fit:cover" />
+                                <div class="position-relative">
+                                    <img src="{{ asset('storage/'.$img->chemin) }}" class="rounded-2"
+                                         style="width:60px;height:60px;object-fit:cover;{{ $img->principale ? 'outline:2px solid #17a876;outline-offset:1px' : '' }}" />
+                                    <form action="{{ route('proprietaire.biens.images.destroy', $img) }}" method="POST"
+                                          onsubmit="return confirm('Supprimer cette photo ?')"
+                                          style="position:absolute;top:-6px;right:-6px">
+                                        @csrf @method('DELETE')
+                                        <button type="submit"
+                                                style="width:20px;height:20px;border-radius:50%;background:#ef4444;color:#fff;border:2px solid #fff;font-size:.65rem;line-height:1;cursor:pointer;display:flex;align-items:center;justify-content:center;padding:0">
+                                            <i class="bi bi-x-lg"></i>
+                                        </button>
+                                    </form>
+                                    @if(!$img->principale)
+                                        <form action="{{ route('proprietaire.biens.images.principale', $img) }}" method="POST"
+                                              title="Définir comme photo principale"
+                                              style="position:absolute;bottom:-6px;left:-6px">
+                                            @csrf
+                                            <button type="submit"
+                                                    style="width:20px;height:20px;border-radius:50%;background:#fff;color:#e08c1a;border:1.5px solid #e5e7eb;font-size:.65rem;line-height:1;cursor:pointer;display:flex;align-items:center;justify-content:center;padding:0">
+                                                <i class="bi bi-star"></i>
+                                            </button>
+                                        </form>
+                                    @else
+                                        <span title="Photo principale"
+                                              style="position:absolute;bottom:-6px;left:-6px;width:20px;height:20px;border-radius:50%;background:#17a876;color:#fff;font-size:.65rem;line-height:1;display:flex;align-items:center;justify-content:center">
+                                            <i class="bi bi-star-fill"></i>
+                                        </span>
+                                    @endif
+                                </div>
                             @endforeach
                         </div>
                     @endif

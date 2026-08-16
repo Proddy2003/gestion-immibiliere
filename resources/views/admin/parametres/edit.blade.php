@@ -11,7 +11,7 @@
         </p>
     </div>
 
-    <div class="p-4 rounded-3" style="background:#fff;border:1.5px solid #e5e7eb;box-shadow:0 1px 4px rgba(0,0,0,.04);max-width:640px">
+    <div class="p-4 rounded-3" style="background:#fff;border:1.5px solid #e5e7eb;box-shadow:0 1px 4px rgba(0,0,0,.04);max-width:640px;margin:0 auto">
         <form method="POST" action="{{ route('admin.parametres.update') }}">
             @csrf
             @method('PUT')

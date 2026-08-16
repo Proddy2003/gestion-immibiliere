@@ -11,6 +11,11 @@
                 {{ $users->total() }} utilisateur{{ $users->total() > 1 ? 's' : '' }} au total
             </p>
         </div>
+        <a href="{{ route('admin.users.create') }}"
+           class="btn rounded-3 fw-semibold d-flex align-items-center gap-2"
+           style="background:linear-gradient(135deg,#1a6fc4,#0d4f8f);color:#fff;border:none;font-size:.875rem;box-shadow:0 2px 8px rgba(26,111,196,.3)">
+            <i class="bi bi-plus-lg"></i>Nouvel utilisateur
+        </a>
     </div>
 
     {{-- KPIs --}}
@@ -22,7 +27,9 @@
             ['Suspendus',     $stats['suspendus'], 'bi-person-x-fill',     '#c0392b','#fdecea'],
         ] as [$label,$val,$icon,$color,$bg])
             <div class="col-6 col-xl-3">
-                <div class="p-4 rounded-3" style="background:#fff;border:1.5px solid #e5e7eb;box-shadow:0 1px 4px rgba(0,0,0,.04)">
+                <div class="p-4 rounded-3" style="background:#fff;border:1.5px solid #e5e7eb;box-shadow:0 1px 4px rgba(0,0,0,.04);transition:all .2s"
+                     onmouseover="this.style.transform='translateY(-3px)';this.style.boxShadow='0 8px 24px rgba(0,0,0,.1)';this.style.borderColor='{{ $color }}'"
+                     onmouseout="this.style.transform='translateY(0)';this.style.boxShadow='0 1px 4px rgba(0,0,0,.04)';this.style.borderColor='#e5e7eb'">
                     <div class="d-flex justify-content-between align-items-start">
                         <div>
                             <p class="mb-1" style="font-size:.75rem;font-weight:600;color:#9ca3af;text-transform:uppercase;letter-spacing:.06em">{{ $label }}</p>
@@ -79,6 +86,7 @@
                     <th>Contact</th>
                     <th>Rôle</th>
                     <th>Statut</th>
+                    <th>Dernière connexion</th>
                     <th style="width:220px">Actions</th>
                 </tr>
                 </thead>
@@ -88,7 +96,10 @@
                         <td>
                             <div class="d-flex align-items-center gap-2">
                                 <img src="{{ $user->avatar_url }}" class="rounded-circle" style="width:32px;height:32px;object-fit:cover" alt="" />
-                                <div class="fw-semibold" style="font-size:.845rem;color:#1f2937">{{ $user->nom_complet }}</div>
+                                <div>
+                                    <div class="fw-semibold" style="font-size:.845rem;color:#1f2937">{{ $user->nom_complet }}</div>
+                                    <div style="font-size:.68rem;color:#9ca3af">Inscrit le {{ $user->created_at->format('d/m/Y') }}</div>
+                                </div>
                             </div>
                         </td>
                         <td>
@@ -116,32 +127,43 @@
                                 <span class="badge rounded-pill" style="background:#e0f7ef;color:#17a876;font-size:.72rem;font-weight:600;padding:.3rem .75rem">Actif</span>
                             @endif
                         </td>
+                        <td style="font-size:.8rem;color:#6b7280;white-space:nowrap">
+                            {{ $user->last_login_at ? $user->last_login_at->format('d/m/Y H:i') : 'Jamais connecté' }}
+                        </td>
                         <td>
-                            @if($user->id === auth()->id())
-                                <span style="font-size:.75rem;color:#9ca3af">Vous</span>
-                            @elseif($user->trashed())
-                                <form action="{{ route('admin.users.restore', $user->id) }}" method="POST" class="d-inline">
-                                    @csrf
-                                    <button type="submit" class="btn btn-sm rounded-2 px-2 py-1 fw-semibold"
-                                            style="background:#e0f7ef;color:#17a876;border:none;font-size:.75rem">
-                                        <i class="bi bi-arrow-counterclockwise me-1"></i>Réactiver
-                                    </button>
-                                </form>
-                            @else
-                                <form action="{{ route('admin.users.destroy', $user) }}" method="POST" class="d-inline"
-                                      onsubmit="return confirm('Suspendre ce compte ?')">
-                                    @csrf @method('DELETE')
-                                    <button type="submit" class="btn btn-sm rounded-2 px-2 py-1 fw-semibold"
-                                            style="background:#fdecea;color:#ef4444;border:none;font-size:.75rem">
-                                        <i class="bi bi-person-x me-1"></i>Suspendre
-                                    </button>
-                                </form>
-                            @endif
+                            <div class="d-flex gap-1 flex-wrap align-items-center">
+                                @unless($user->trashed())
+                                    <a href="{{ route('admin.users.edit', $user) }}"
+                                       class="btn btn-sm rounded-2 px-2 py-1" style="background:#f3f4f6;color:#374151;border:none;font-size:.75rem" title="Modifier">
+                                        <i class="bi bi-pencil"></i>
+                                    </a>
+                                @endunless
+                                @if($user->id === auth()->id())
+                                    <span style="font-size:.75rem;color:#9ca3af">Vous</span>
+                                @elseif($user->trashed())
+                                    <form action="{{ route('admin.users.restore', $user->id) }}" method="POST" class="d-inline">
+                                        @csrf
+                                        <button type="submit" class="btn btn-sm rounded-2 px-2 py-1 fw-semibold"
+                                                style="background:#e0f7ef;color:#17a876;border:none;font-size:.75rem">
+                                            <i class="bi bi-arrow-counterclockwise me-1"></i>Réactiver
+                                        </button>
+                                    </form>
+                                @else
+                                    <form action="{{ route('admin.users.destroy', $user) }}" method="POST" class="d-inline"
+                                          onsubmit="return confirm('Suspendre ce compte ?')">
+                                        @csrf @method('DELETE')
+                                        <button type="submit" class="btn btn-sm rounded-2 px-2 py-1 fw-semibold"
+                                                style="background:#fdecea;color:#ef4444;border:none;font-size:.75rem">
+                                            <i class="bi bi-person-x me-1"></i>Suspendre
+                                        </button>
+                                    </form>
+                                @endif
+                            </div>
                         </td>
                     </tr>
                 @empty
                     <tr>
-                        <td colspan="5" class="text-center py-5">
+                        <td colspan="6" class="text-center py-5">
                             <i class="bi bi-people" style="font-size:2.5rem;color:#d1d5db;display:block;margin-bottom:.75rem"></i>
                             <p class="text-muted mb-0" style="font-size:.875rem">Aucun utilisateur trouvé</p>
                         </td>

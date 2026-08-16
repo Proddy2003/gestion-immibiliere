@@ -12,8 +12,7 @@ class BienController extends Controller
     {
         $query = Bien::with('images')
             ->where('statut', 'libre')
-            ->whereRaw('"valide" = true')
-            ->whereRaw('"actif" = true');
+            ->where('statut_validation', 'valide');
 
         if ($request->filled('q')) {
             $q = $request->q;
@@ -42,14 +41,15 @@ class BienController extends Controller
 
     public function show(Bien $bien)
     {
+        abort_if($bien->statut_validation !== 'valide', 404);
+
         $bien->load('images');
 
         $bien->increment('nb_vues');
 
         $biensSimilaires = Bien::with('images')
             ->where('statut', 'libre')
-            ->whereRaw('"valide" = true')
-            ->whereRaw('"actif" = true')
+            ->where('statut_validation', 'valide')
             ->where('type', $bien->type)
             ->where('id', '!=', $bien->id)
             ->latest()

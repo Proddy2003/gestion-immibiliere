@@ -15,15 +15,13 @@ class Bien extends Model
         'prix', 'description', 'ville', 'quartier', 'adresse',
         'surface', 'chambres', 'salles_bain', 'etage',
         'parking', 'climatisation', 'meuble',
-        'statut', 'valide', 'actif', 'nb_vues',
+        'statut', 'statut_validation', 'motif_rejet', 'nb_vues',
     ];
 
     protected $casts = [
         'parking'       => 'boolean',
         'climatisation' => 'boolean',
         'meuble'        => 'boolean',
-        'valide'        => 'boolean',
-        'actif'         => 'boolean',
         'prix'          => 'decimal:2',
         'surface'       => 'decimal:2',
     ];
@@ -95,12 +93,47 @@ class Bien extends Model
         return ucfirst($this->type);
     }
 
+    public function getStatutValidationLabelAttribute(): string
+    {
+        return match ($this->statut_validation) {
+            'en_attente' => 'En attente',
+            'valide'     => 'Validé',
+            'rejete'     => 'Rejeté',
+            'desactive'  => 'Désactivé',
+            default      => $this->statut_validation,
+        };
+    }
+
+    /** Le bien est-il gouverné par un contrat en cours ou finalisé ? Si oui, son statut d'occupation
+     *  ne doit plus être modifiable à la main : il ne peut changer que via le cycle du contrat. */
+    public function transactionActive(): ?Transaction
+    {
+        return $this->transactions()
+            ->whereIn('statut', ['en_cours', 'finalisee'])
+            ->latest()
+            ->first();
+    }
+
+    public function estValide(): bool
+    {
+        return $this->statut_validation === 'valide';
+    }
+
+    public function estEnAttente(): bool
+    {
+        return $this->statut_validation === 'en_attente';
+    }
+
+    public function estRejete(): bool
+    {
+        return $this->statut_validation === 'rejete';
+    }
+
     // ── Scopes ───────────────────────────────────────────────
     public function scopeDisponible($query)
     {
         return $query->where('statut', 'libre')
-            ->whereRaw('"valide" = true')
-            ->whereRaw('"actif" = true');
+            ->where('statut_validation', 'valide');
     }
 
     public function scopeLocation($query)

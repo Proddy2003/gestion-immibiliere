@@ -26,7 +26,9 @@
             ['Nombre de dépenses',     $stats['nombre'],                                       'bi-list-check',     '#6c5ce7','#f0effe'],
         ] as [$label,$val,$icon,$color,$bg])
             <div class="col-6 col-xl-4">
-                <div class="p-4 rounded-3" style="background:#fff;border:1.5px solid #e5e7eb;box-shadow:0 1px 4px rgba(0,0,0,.04)">
+                <div class="p-4 rounded-3" style="background:#fff;border:1.5px solid #e5e7eb;box-shadow:0 1px 4px rgba(0,0,0,.04);transition:all .2s"
+                     onmouseover="this.style.transform='translateY(-3px)';this.style.boxShadow='0 8px 24px rgba(0,0,0,.1)';this.style.borderColor='{{ $color }}'"
+                     onmouseout="this.style.transform='translateY(0)';this.style.boxShadow='0 1px 4px rgba(0,0,0,.04)';this.style.borderColor='#e5e7eb'">
                     <div class="d-flex justify-content-between align-items-start">
                         <div>
                             <p class="mb-1" style="font-size:.75rem;font-weight:600;color:#9ca3af;text-transform:uppercase;letter-spacing:.06em">{{ $label }}</p>
@@ -55,7 +57,14 @@
                     <option value="autre"        {{ request('categorie')==='autre'        ? 'selected':'' }}>Autre</option>
                 </select>
             </div>
-            @if(request()->filled('categorie'))
+            @include('partials.periode-champs', ['periode' => $periode, 'uid' => 'depenses'])
+            <div class="col-md-2">
+                <button type="submit" class="btn rounded-3 fw-semibold w-100"
+                        style="background:#1a6fc4;color:#fff;border:none;height:38px;font-size:.855rem">
+                    <i class="bi bi-search me-1"></i>Filtrer
+                </button>
+            </div>
+            @if(request()->anyFilled(['categorie','periode']))
                 <div class="col-md-2">
                     <a href="{{ route('comptable.depenses.index') }}" class="btn rounded-3 fw-semibold w-100"
                        style="background:#f3f4f6;color:#6b7280;border:none;height:38px;font-size:.855rem">
@@ -125,7 +134,7 @@
 
     @if($depenses->hasPages())
         <div class="d-flex justify-content-center mt-4">
-            {{ $depenses->appends(request()->query())->links() }}
+            {{ $depenses->links() }}
         </div>
     @endif
 

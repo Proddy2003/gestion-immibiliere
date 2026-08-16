@@ -52,13 +52,22 @@
                     @error('prix')<div class="invalid-feedback">{{ $message }}</div>@enderror
                 </div>
                 @if($isAgent ?? false)
+                    @php
+                        $transactionActive = isset($bien) ? $bien->transactionActive() : null;
+                    @endphp
                     <div class="col-md-4">
                         <label class="form-label">Statut</label>
-                        <select name="statut" class="form-select">
+                        <select name="statut" class="form-select" {{ $transactionActive ? 'disabled' : '' }}>
                             @foreach(['libre'=>'Libre','occupe'=>'Occupé','sous_compromis'=>'Sous compromis','vendu_loue'=>'Vendu/Loué'] as $v=>$l)
                                 <option value="{{ $v }}" {{ old('statut', $bien->statut ?? 'libre') === $v ? 'selected' : '' }}>{{ $l }}</option>
                             @endforeach
                         </select>
+                        @if($transactionActive)
+                            <div class="mt-1" style="font-size:.75rem;color:#9ca3af">
+                                <i class="bi bi-lock-fill me-1"></i>Gouverné par le contrat #{{ $transactionActive->id }}
+                                ({{ $transactionActive->type === 'vente' ? 'vente' : 'location' }} {{ $transactionActive->statut === 'en_cours' ? 'en cours' : 'finalisée' }}) — non modifiable ici.
+                            </div>
+                        @endif
                     </div>
                 @endif
                 <div class="col-12">
@@ -144,18 +153,27 @@
                 <h5 class="fw-bold mb-3" style="font-size:.95rem;color:#1f2937">
                     <i class="bi bi-eye-fill me-2" style="color:#17a876"></i>Publication
                 </h5>
-                <div class="d-flex flex-column gap-3">
-                    <div class="form-check form-switch">
-                        <input class="form-check-input" type="checkbox" name="valide" id="valide"
-                            {{ old('valide', $bien->valide ?? false) ? 'checked' : '' }} />
-                        <label class="form-check-label fw-semibold" for="valide" style="font-size:.875rem">Validé</label>
-                    </div>
-                    <div class="form-check form-switch">
-                        <input class="form-check-input" type="checkbox" name="actif" id="actif"
-                            {{ old('actif', $bien->actif ?? true) ? 'checked' : '' }} />
-                        <label class="form-check-label fw-semibold" for="actif" style="font-size:.875rem">Actif (visible)</label>
-                    </div>
-                </div>
+                @if(isset($bien))
+                    @php
+                        $sv = ['en_attente'=>['#fef3dc','#e08c1a'],'valide'=>['#e0f7ef','#17a876'],'rejete'=>['#fdecea','#ef4444'],'desactive'=>['#f3f4f6','#6b7280']][$bien->statut_validation] ?? ['#f3f4f6','#6b7280'];
+                    @endphp
+                    <span class="badge rounded-pill" style="background:{{ $sv[0] }};color:{{ $sv[1] }};font-size:.78rem;font-weight:600;padding:.4rem .9rem">
+                        {{ $bien->statut_validation_label }}
+                    </span>
+                    @if($bien->estRejete() && $bien->motif_rejet)
+                        <div class="mt-2 p-2 rounded-2" style="background:#fdecea;font-size:.78rem;color:#991b1b">
+                            <strong>Motif du rejet :</strong> {{ $bien->motif_rejet }}
+                        </div>
+                    @endif
+                    <p class="mb-0 mt-2" style="font-size:.75rem;color:#9ca3af">
+                        La validation se fait depuis la liste des biens (boutons Valider / Rejeter).
+                    </p>
+                @else
+                    <p class="mb-0" style="font-size:.82rem;color:#6b7280">
+                        <i class="bi bi-check-circle-fill me-1" style="color:#17a876"></i>
+                        Ce bien sera automatiquement validé et publié (créé par un agent).
+                    </p>
+                @endif
             </div>
         @endif
 
@@ -169,7 +187,32 @@
                     @foreach($bien->images as $img)
                         <div class="position-relative">
                             <img src="{{ asset('storage/'.$img->chemin) }}" class="rounded-2"
-                                 style="width:72px;height:72px;object-fit:cover" alt="" />
+                                 style="width:72px;height:72px;object-fit:cover;{{ $img->principale ? 'outline:2px solid #17a876;outline-offset:1px' : '' }}" alt="" />
+                            <form action="{{ route('agent.biens.images.destroy', $img) }}" method="POST"
+                                  onsubmit="return confirm('Supprimer cette photo ?')"
+                                  style="position:absolute;top:-6px;right:-6px">
+                                @csrf @method('DELETE')
+                                <button type="submit"
+                                        style="width:20px;height:20px;border-radius:50%;background:#ef4444;color:#fff;border:2px solid #fff;font-size:.65rem;line-height:1;cursor:pointer;display:flex;align-items:center;justify-content:center;padding:0">
+                                    <i class="bi bi-x-lg"></i>
+                                </button>
+                            </form>
+                            @if(!$img->principale)
+                                <form action="{{ route('agent.biens.images.principale', $img) }}" method="POST"
+                                      title="Définir comme photo principale"
+                                      style="position:absolute;bottom:-6px;left:-6px">
+                                    @csrf
+                                    <button type="submit"
+                                            style="width:20px;height:20px;border-radius:50%;background:#fff;color:#e08c1a;border:1.5px solid #e5e7eb;font-size:.65rem;line-height:1;cursor:pointer;display:flex;align-items:center;justify-content:center;padding:0">
+                                        <i class="bi bi-star"></i>
+                                    </button>
+                                </form>
+                            @else
+                                <span title="Photo principale"
+                                      style="position:absolute;bottom:-6px;left:-6px;width:20px;height:20px;border-radius:50%;background:#17a876;color:#fff;font-size:.65rem;line-height:1;display:flex;align-items:center;justify-content:center">
+                                    <i class="bi bi-star-fill"></i>
+                                </span>
+                            @endif
                         </div>
                     @endforeach
                 </div>

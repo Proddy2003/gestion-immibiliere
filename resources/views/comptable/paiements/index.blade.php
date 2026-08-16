@@ -27,7 +27,9 @@
             ['Paiements ce mois', $stats['ce_mois'],                                       'bi-calendar-month',   '#6c5ce7','#f0effe'],
         ] as [$label,$val,$icon,$color,$bg])
             <div class="col-6 col-xl-3">
-                <div class="p-4 rounded-3" style="background:#fff;border:1.5px solid #e5e7eb;box-shadow:0 1px 4px rgba(0,0,0,.04)">
+                <div class="p-4 rounded-3" style="background:#fff;border:1.5px solid #e5e7eb;box-shadow:0 1px 4px rgba(0,0,0,.04);transition:all .2s"
+                     onmouseover="this.style.transform='translateY(-3px)';this.style.boxShadow='0 8px 24px rgba(0,0,0,.1)';this.style.borderColor='{{ $color }}'"
+                     onmouseout="this.style.transform='translateY(0)';this.style.boxShadow='0 1px 4px rgba(0,0,0,.04)';this.style.borderColor='#e5e7eb'">
                     <div class="d-flex justify-content-between align-items-start">
                         <div>
                             <p class="mb-1" style="font-size:.75rem;font-weight:600;color:#9ca3af;text-transform:uppercase;letter-spacing:.06em">{{ $label }}</p>
@@ -68,7 +70,34 @@
                     <option value="acompte"       {{ request('type') === 'acompte'       ? 'selected' : '' }}>Acompte</option>
                 </select>
             </div>
-            @if(request()->anyFilled(['statut','type']))
+            <div class="col-md-3">
+                <select name="proprietaire_id" class="form-select border-0 rounded-3" style="background:#f3f4f6;font-size:.855rem;height:38px" onchange="this.form.submit()">
+                    <option value="">Tous les propriétaires</option>
+                    @foreach($proprietaires as $proprietaire)
+                        <option value="{{ $proprietaire->id }}" {{ (string) request('proprietaire_id') === (string) $proprietaire->id ? 'selected' : '' }}>
+                            {{ $proprietaire->nom_complet }}
+                        </option>
+                    @endforeach
+                </select>
+            </div>
+            <div class="col-md-3">
+                <select name="transaction_id" class="form-select border-0 rounded-3" style="background:#f3f4f6;font-size:.855rem;height:38px" onchange="this.form.submit()">
+                    <option value="">Tous les contrats</option>
+                    @foreach($contratsEligibles as $contrat)
+                        <option value="{{ $contrat->id }}" {{ (string) request('transaction_id') === (string) $contrat->id ? 'selected' : '' }}>
+                            #{{ $contrat->id }} — {{ $contrat->bien->nom ?? '-' }}
+                        </option>
+                    @endforeach
+                </select>
+            </div>
+            @include('partials.periode-champs', ['periode' => $periode, 'uid' => 'paiements'])
+            <div class="col-md-2">
+                <button type="submit" class="btn rounded-3 fw-semibold w-100"
+                        style="background:#1a6fc4;color:#fff;border:none;height:38px;font-size:.855rem">
+                    <i class="bi bi-search me-1"></i>Filtrer
+                </button>
+            </div>
+            @if(request()->anyFilled(['statut','type','proprietaire_id','transaction_id','periode']))
                 <div class="col-md-2">
                     <a href="{{ route('comptable.paiements.index') }}" class="btn rounded-3 fw-semibold w-100"
                        style="background:#f3f4f6;color:#6b7280;border:none;height:38px;font-size:.855rem">
@@ -147,6 +176,11 @@
                                             <i class="bi bi-check-lg me-1"></i>Valider
                                         </button>
                                     </form>
+                                    <button type="button" class="btn btn-sm rounded-2 px-2 py-1 fw-semibold"
+                                            style="background:#fdecea;color:#ef4444;border:none;font-size:.75rem" title="Annuler"
+                                            onclick="ouvrirAnnulationPaiement('{{ route('comptable.paiements.destroy', $paiement) }}', '{{ $paiement->reference }}')">
+                                        <i class="bi bi-x-lg"></i>
+                                    </button>
                                 @endif
                                 <a href="{{ route('comptable.paiements.quittance', $paiement) }}"
                                    class="btn btn-sm rounded-2 px-2 py-1 fw-semibold"
@@ -189,37 +223,72 @@
             <form action="{{ route('comptable.paiements.store') }}" method="POST">
                 @csrf
                 <div class="mb-3">
-                    <label class="form-label">Client <span class="text-danger">*</span></label>
-                    <select name="client_id" class="form-select" required>
-                        <option value="">— Sélectionner un client —</option>
-                        @foreach($clients as $client)
-                            <option value="{{ $client->id }}">{{ $client->nom_complet }} — {{ $client->email }}</option>
+                    <label class="form-label">Type de paiement <span class="text-danger">*</span></label>
+                    <select name="type" id="paiementType" class="form-select" required onchange="basculerRattachement()">
+                        <option value="">— Sélectionner —</option>
+                        <option value="frais_visite">Frais de visite</option>
+                        <option value="frais_dossier">Frais de dossier</option>
+                        <option value="acompte">Acompte</option>
+                        <option value="loyer">Loyer</option>
+                        <option value="commission">Commission</option>
+                    </select>
+                </div>
+
+                {{-- Rattachement : Visite (frais_visite) --}}
+                <div class="mb-3" id="blocVisite" style="display:none">
+                    <label class="form-label">Visite <span class="text-danger">*</span></label>
+                    <select name="visite_id" id="visiteSelect" class="form-select" onchange="remplirDepuisRattachement(this)">
+                        <option value="">— Sélectionner une visite finalisée —</option>
+                        @foreach($visitesEligibles as $visite)
+                            <option value="{{ $visite->id }}"
+                                    data-client="{{ $visite->client->nom_complet ?? '-' }}"
+                                    data-bien="{{ $visite->bien->nom ?? '-' }}"
+                                    data-proprietaire="—">
+                                #{{ $visite->id }} — {{ $visite->client->nom_complet ?? '-' }} — {{ $visite->bien->nom ?? '-' }}
+                                — {{ \Carbon\Carbon::parse($visite->date_confirmee ?? $visite->date_souhaitee)->format('d/m/Y') }}
+                            </option>
                         @endforeach
                     </select>
                 </div>
-                <div class="mb-3">
-                    <label class="form-label">Bien <span class="text-danger">*</span></label>
-                    <select name="bien_id" class="form-select" required>
-                        <option value="">— Sélectionner un bien —</option>
-                        @foreach($biens as $bien)
-                            <option value="{{ $bien->id }}">{{ $bien->nom }} — {{ $bien->ville }}</option>
+
+                {{-- Rattachement : Contrat (frais_dossier, acompte, loyer, commission) --}}
+                <div class="mb-3" id="blocContrat" style="display:none">
+                    <label class="form-label">Contrat <span class="text-danger">*</span></label>
+                    <select name="transaction_id" id="contratSelect" class="form-select" onchange="remplirDepuisRattachement(this)">
+                        <option value="">— Sélectionner un contrat —</option>
+                        @foreach($contratsEligibles as $contrat)
+                            <option value="{{ $contrat->id }}"
+                                    data-client="{{ $contrat->client->nom_complet ?? '-' }}"
+                                    data-bien="{{ $contrat->bien->nom ?? '-' }}"
+                                    data-proprietaire="{{ $contrat->bien->proprietaire->nom_complet ?? '-' }}">
+                                #{{ $contrat->id }} — {{ $contrat->type === 'vente' ? 'Vente' : 'Location' }}
+                                — {{ $contrat->bien->nom ?? '-' }} ({{ $contrat->statut === 'en_cours' ? 'en cours' : 'finalisé' }})
+                            </option>
                         @endforeach
                     </select>
                 </div>
+
+                {{-- Récapitulatif auto-rempli --}}
+                <div class="p-3 rounded-3 mb-3" id="recap" style="background:#f9fafb;font-size:.82rem;display:none">
+                    <div class="d-flex justify-content-between mb-1"><span class="text-muted">Client</span><strong id="recapClient" style="color:#1f2937"></strong></div>
+                    <div class="d-flex justify-content-between mb-1"><span class="text-muted">Bien</span><strong id="recapBien" style="color:#1f2937"></strong></div>
+                    <div class="d-flex justify-content-between" id="recapProprietaireRow"><span class="text-muted">Propriétaire</span><strong id="recapProprietaire" style="color:#1f2937"></strong></div>
+                </div>
+
                 <div class="row g-3 mb-3">
-                    <div class="col-6">
-                        <label class="form-label">Type <span class="text-danger">*</span></label>
-                        <select name="type" class="form-select" required>
-                            <option value="loyer">Loyer</option>
-                            <option value="commission">Commission</option>
-                            <option value="frais_visite">Frais de visite</option>
-                            <option value="frais_dossier">Frais de dossier</option>
-                            <option value="acompte">Acompte</option>
-                        </select>
-                    </div>
                     <div class="col-6">
                         <label class="form-label">Montant (FCFA) <span class="text-danger">*</span></label>
                         <input type="number" name="montant" class="form-control" placeholder="350000" min="0" required />
+                    </div>
+                    <div class="col-6">
+                        <label class="form-label">Mode de paiement <span class="text-danger">*</span></label>
+                        <select name="mode_paiement" class="form-select" required>
+                            <option value="especes">Espèces</option>
+                            <option value="virement">Virement</option>
+                            <option value="wave">Wave</option>
+                            <option value="orange_money">Orange Money</option>
+                            <option value="cheque">Chèque</option>
+                        </select>
                     </div>
                 </div>
                 <div class="mb-4">
@@ -240,4 +309,97 @@
             </form>
         </div>
     </div>
+
+    {{-- Modal Annulation paiement --}}
+    <div id="modalAnnulerPaiement" style="display:none;position:fixed;inset:0;background:rgba(0,0,0,.5);z-index:9999;align-items:center;justify-content:center">
+        <div class="rounded-3 p-4" style="background:#fff;width:100%;max-width:440px;box-shadow:0 20px 60px rgba(0,0,0,.2)">
+            <div class="d-flex align-items-center justify-content-between mb-2">
+                <h5 class="fw-bold mb-0" style="color:#1f2937">Annuler le paiement</h5>
+                <button type="button" onclick="document.getElementById('modalAnnulerPaiement').style.display='none'"
+                        style="background:#f3f4f6;border:none;width:32px;height:32px;border-radius:50%;cursor:pointer;display:flex;align-items:center;justify-content:center">
+                    <i class="bi bi-x-lg" style="font-size:.8rem"></i>
+                </button>
+            </div>
+            <p class="text-muted mb-3" style="font-size:.85rem" id="annulerPaiementRef"></p>
+            <form id="annulerPaiementForm" action="" method="POST">
+                @csrf
+                @method('DELETE')
+                <div class="mb-4">
+                    <label class="form-label">Motif <span class="text-danger">*</span></label>
+                    <textarea name="motif_annulation" class="form-control" rows="3" required
+                              placeholder="Ex : Paiement enregistré par erreur."></textarea>
+                </div>
+                <div class="d-flex gap-2">
+                    <button type="button" onclick="document.getElementById('modalAnnulerPaiement').style.display='none'"
+                            class="btn rounded-3 fw-semibold" style="background:#f3f4f6;color:#6b7280;border:none;padding:.5rem 1.25rem">
+                        Retour
+                    </button>
+                    <button type="submit" class="btn flex-fill rounded-3 fw-bold"
+                            style="background:#ef4444;color:#fff;border:none">
+                        Confirmer
+                    </button>
+                </div>
+            </form>
+        </div>
+    </div>
+
+    <script>
+        function basculerRattachement() {
+            var type = document.getElementById('paiementType').value;
+            var visiteBloc = document.getElementById('blocVisite');
+            var contratBloc = document.getElementById('blocContrat');
+            var visiteSelect = document.getElementById('visiteSelect');
+            var contratSelect = document.getElementById('contratSelect');
+
+            document.getElementById('recap').style.display = 'none';
+
+            if (type === 'frais_visite') {
+                visiteBloc.style.display = 'block';
+                contratBloc.style.display = 'none';
+                visiteSelect.required = true;
+                contratSelect.required = false;
+                contratSelect.value = '';
+            } else if (type) {
+                visiteBloc.style.display = 'none';
+                contratBloc.style.display = 'block';
+                visiteSelect.required = false;
+                contratSelect.required = true;
+                visiteSelect.value = '';
+            } else {
+                visiteBloc.style.display = 'none';
+                contratBloc.style.display = 'none';
+                visiteSelect.required = false;
+                contratSelect.required = false;
+            }
+        }
+
+        function remplirDepuisRattachement(select) {
+            var option = select.options[select.selectedIndex];
+            var recap = document.getElementById('recap');
+
+            if (!option.value) {
+                recap.style.display = 'none';
+                return;
+            }
+
+            document.getElementById('recapClient').textContent = option.dataset.client;
+            document.getElementById('recapBien').textContent = option.dataset.bien;
+
+            var proprietaireRow = document.getElementById('recapProprietaireRow');
+            if (option.dataset.proprietaire && option.dataset.proprietaire !== '—') {
+                document.getElementById('recapProprietaire').textContent = option.dataset.proprietaire;
+                proprietaireRow.style.display = 'flex';
+            } else {
+                proprietaireRow.style.display = 'none';
+            }
+
+            recap.style.display = 'block';
+        }
+
+        function ouvrirAnnulationPaiement(action, reference) {
+            document.getElementById('annulerPaiementForm').action = action;
+            document.getElementById('annulerPaiementRef').textContent = reference;
+            document.getElementById('modalAnnulerPaiement').style.display = 'flex';
+        }
+    </script>
 @endsection

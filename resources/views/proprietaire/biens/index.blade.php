@@ -14,7 +14,7 @@
     <div class="rounded-3" style="background:#fff;border:1.5px solid #e5e7eb;overflow:hidden">
         <div class="table-responsive">
             <table class="table table-hover mb-0">
-                <thead><tr><th>Bien</th><th>Type</th><th>Prix</th><th>Statut</th><th>Validé</th><th>Actions</th></tr></thead>
+                <thead><tr><th>Bien</th><th>Type</th><th>Prix</th><th>Statut</th><th>Validation</th><th>Actions</th></tr></thead>
                 <tbody>
                 @forelse($biens as $bien)
                     <tr>
@@ -26,10 +26,16 @@
                         <td style="font-size:.845rem;font-weight:600;color:#1a6fc4;white-space:nowrap">{{ $bien->prix_label }}</td>
                         <td><span class="badge-{{ $bien->statut==='libre'?'libre':($bien->statut==='sous_compromis'?'compromis':'vendu') }}">{{ $bien->statut_label }}</span></td>
                         <td>
-                            @if($bien->valide)
-                                <span class="badge rounded-pill" style="background:#dcfce7;color:#166534;font-size:.68rem"><i class="bi bi-check2"></i> Oui</span>
-                            @else
-                                <span class="badge rounded-pill" style="background:#fef3dc;color:#92400e;font-size:.68rem"><i class="bi bi-clock"></i> En attente</span>
+                            @php
+                                $sv = ['en_attente'=>['#fef3dc','#92400e','bi-clock'],'valide'=>['#dcfce7','#166534','bi-check2'],'rejete'=>['#fdecea','#991b1b','bi-x-lg'],'desactive'=>['#f3f4f6','#6b7280','bi-eye-slash']][$bien->statut_validation] ?? ['#f3f4f6','#6b7280','bi-question'];
+                            @endphp
+                            <span class="badge rounded-pill" style="background:{{ $sv[0] }};color:{{ $sv[1] }};font-size:.68rem;font-weight:600">
+                                <i class="bi {{ $sv[2] }}"></i> {{ $bien->statut_validation_label }}
+                            </span>
+                            @if($bien->estRejete() && $bien->motif_rejet)
+                                <div class="mt-1" style="font-size:.72rem;color:#991b1b;max-width:220px">
+                                    <strong>Motif :</strong> {{ Str::limit($bien->motif_rejet, 60) }}
+                                </div>
                             @endif
                         </td>
                         <td>

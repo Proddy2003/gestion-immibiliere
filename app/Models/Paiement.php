@@ -12,7 +12,7 @@ class Paiement extends Model
     protected $fillable = [
         'client_id', 'bien_id', 'visite_id', 'transaction_id', 'agent_id',
         'reference', 'type_frais', 'montant', 'mode_paiement',
-        'statut', 'date_paiement', 'quittance_pdf', 'notes',
+        'statut', 'motif_annulation', 'date_paiement', 'quittance_pdf', 'notes',
     ];
 
     protected $casts = [
@@ -31,7 +31,7 @@ class Paiement extends Model
         });
     }
 
-    public function getMontantFormatteAttribute(): string
+    public function getMontantFormateAttribute(): string
     {
         return number_format($this->montant, 0, ',', ' ') . ' FCFA';
     }
